@@ -13,7 +13,12 @@ on a flat surface at a measured distance. It is ideal for this target to be high
 contrast with respect to the background. One must preplot hits on the target with
 some form of image editing software before use."""
 
-manual_tag = True
+# TODO: Add an input for the target size and distance from the camera for scale conversion, implement
+# a target shot distance mapping algorithm, analysis functions. Then, after this initial prototype, a
+# conversion to OOP-style code should be implemented. Then, a GUI is a goal for implementation and 
+# flexible parameter input.
+
+manual_tag = False # Toggle between manual and automatic target cropping
 coords = [(135,301), (1417,313), (1432,1603), (106,1599)]
 
 manual_points = np.array([coords], dtype=np.int32)
@@ -22,7 +27,8 @@ manual_points = np.array([coords], dtype=np.int32)
 # I need to edit an outline over the target in order to get edge detection and
 # perspective correction to work. This is because my sample image is not at all
 # ideal for this script.
-image = cv.imread('IMG_9664_color.jpg') # This is the BCAR data
+# image = cv.imread('IMG_9664_color.jpg') # This is the BCAR data
+image = cv.imread('toyex1.jpg')
 orig = image.copy()
 
 # 2. Preprocess the image
@@ -117,15 +123,17 @@ if (manual_tag == False):
 	cv.imshow("Outline", image)
 	cv.waitKey(0)
 	cv.destroyAllWindows()
+	warped = four_point_transform(orig, screenCnt.reshape(4, 2))
+else:
+	cv.drawContours(image, [manual_points], -1, (0, 255, 0), 2)
+	cv.imshow("Outline", image)
+	cv.waitKey(0)
+	cv.destroyAllWindows()
 
-cv.drawContours(image, [manual_points], -1, (0, 255, 0), 2)
-cv.imshow("Outline", image)
-cv.waitKey(0)
-cv.destroyAllWindows()
-
-# apply the four point transform to obtain a top-down
-# view of the original image
-warped = four_point_transform(orig, manual_points.reshape(4, 2))
+	# apply the four point transform to obtain a top-down
+	# view of the original image
+	warped = four_point_transform(orig, manual_points.reshape(4, 2))
+      
 # convert the warped image to grayscale, then threshold it
 # to give it that 'black and white' paper effect
 # warped = cv.cvtColor(warped, cv.COLOR_HSV2BGR)
@@ -156,8 +164,9 @@ cv.waitKey(0)
 #   points.
 # - Any cluster with significantly larger than average area is considered to be 
 
+print("STEP 4: Identify hit points")
 # Convert the warped image to HSV color space for color thresholding
-hsv = cv.cvtColor(image, cv.COLOR_BGR2HSV)
+hsv = cv.cvtColor(warped, cv.COLOR_BGR2HSV)
 
 # Define the HSV range for blue
 lower_blue = np.array([85, 60, 60])
@@ -236,7 +245,7 @@ print(output_list)
 # output_path, output_list
 
 # 5. Sort these hitpoints into an array of tuples (x, y) where x and y are the coordinates
-# and each indice represents a shot number.
+# and each indice represents a shot nuj0000000
 
 
 
