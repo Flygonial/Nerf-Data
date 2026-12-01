@@ -30,3 +30,27 @@ def draw_blobs(mask_or_img, blobs, color=(0, 255, 0)):
         cv.putText(out, f"{b.id}:{b.effective_hits}", (int(x) + 4, int(y) - 4),
                    cv.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1, cv.LINE_AA)
     return out
+
+
+def draw_group(warped, group, target):
+    """Return a BGR copy of warped with the group centroid, ES segment and
+    CEP / R95 circles (mm converted to px with the target scale)."""
+    out = warped.copy()
+    if out.ndim == 2:
+        out = cv.cvtColor(out, cv.COLOR_GRAY2BGR)
+    if group.n < 1:
+        return out
+    px_per_mm = 1.0 / target.scale_mm_per_px[0]
+    c = np.array([s.xy_px for s in group.shots], dtype=float).mean(axis=0)
+    centre = (int(round(c[0])), int(round(c[1])))
+    if group.n >= 2:
+        i, j = np.unravel_index(np.argmax(group.pairwise_mm()), (group.n, group.n))
+        p, q = group.shots[i].xy_px, group.shots[j].xy_px
+        cv.line(out, (int(p[0]), int(p[1])), (int(q[0]), int(q[1])), (0, 255, 255), 2,
+                cv.LINE_AA)
+    for value, color in ((group.cep(), (0, 200, 0)), (group.r95(), (0, 0, 255))):
+        if value is not None:
+            cv.circle(out, centre, max(1, int(round(value * px_per_mm))), color, 2,
+                      cv.LINE_AA)
+    cv.drawMarker(out, centre, (255, 0, 255), cv.MARKER_CROSS, 14, 2)
+    return out

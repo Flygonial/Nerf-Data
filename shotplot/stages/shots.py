@@ -2,6 +2,7 @@
 from shotplot.domain import Shot, ShotGroup
 from shotplot.parameters import Parameter, ParameterSet
 from shotplot.stages.base import ShotBuilder
+from shotplot.viz import draw_group
 
 
 class DefaultShotBuilder(ShotBuilder):
@@ -23,3 +24,6 @@ class DefaultShotBuilder(ShotBuilder):
             for _ in range(b.effective_hits):
                 shots.append(Shot(len(shots), xy_px, xy_mm, b.id))
         ctx.set("group", ShotGroup(shots), "DefaultShotBuilder")
+
+    def preview(self, ctx):
+        return draw_group(ctx.get("warped"), ctx.get("group"), ctx.get("target"))
