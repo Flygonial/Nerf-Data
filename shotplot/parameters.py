@@ -27,7 +27,16 @@ class Parameter:
         self.allow_none = allow_none
         self._listeners: list[Callable[[Parameter], None]] = []
         self.default = self._validate(default)
-        self.value = self._validate(default)
+        self._value = self._validate(default)
+
+    @property
+    def value(self):
+        """Current value. Container kinds return a copy, so mutating it never
+        changes the stored value behind the subscribers' back."""
+        return self._copy(self._value)
+
+    def _copy(self, v):
+        return v
 
     def _validate(self, v):
         if v is None:
@@ -56,9 +65,9 @@ class Parameter:
 
     def set(self, v) -> None:
         new = self._validate(v)
-        if new == self.value:
+        if new == self._value:
             return
-        self.value = new
+        self._value = new
         for fn in list(self._listeners):
             fn(self)
 
@@ -115,10 +124,13 @@ class ColorRangeListParameter(Parameter):
             out.append((self._triple(pair[0]), self._triple(pair[1])))
         return out
 
+    def _copy(self, v):
+        return None if v is None else list(v)  # items are immutable tuples
+
     def to_json(self):
-        if self.value is None:
+        if self._value is None:
             return None
-        return [[list(lo), list(hi)] for lo, hi in self.value]
+        return [[list(lo), list(hi)] for lo, hi in self._value]
 
 
 class IntMapParameter(Parameter):
@@ -136,10 +148,13 @@ class IntMapParameter(Parameter):
             out[int(k)] = n
         return out
 
+    def _copy(self, v):
+        return None if v is None else dict(v)
+
     def to_json(self):
-        if self.value is None:
+        if self._value is None:
             return None
-        return {str(k): n for k, n in self.value.items()}
+        return {str(k): n for k, n in self._value.items()}
 
 
 class ParameterSet:

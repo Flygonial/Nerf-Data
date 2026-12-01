@@ -95,6 +95,33 @@ class ParameterTests(unittest.TestCase):
         self.assertEqual(p.value, {3: 2})
         self.assertEqual(p.to_json(), {"3": 2})
 
+    def test_int_map_mutate_then_set_notifies(self):
+        p = IntMapParameter("m", "M", {1: 1})
+        seen = []
+        p.subscribe(lambda q: seen.append(dict(q.value)))
+        d = p.value
+        d[3] = 2
+        self.assertEqual(p.value, {1: 1})  # returned object does not alias
+        p.set(d)
+        self.assertEqual(p.value, {1: 1, 3: 2})
+        self.assertEqual(seen, [{1: 1, 3: 2}])
+        self.assertEqual(p.to_json(), {"1": 1, "3": 2})
+
+    def test_color_range_mutate_then_set_notifies(self):
+        p = ColorRangeListParameter("c", "C", [((0, 0, 0), (1, 1, 1))])
+        seen = []
+        p.subscribe(lambda q: seen.append(q.value))
+        v = p.value
+        try:
+            v.append(((2, 2, 2), (3, 3, 3)))
+        except AttributeError:
+            v = list(v) + [((2, 2, 2), (3, 3, 3))]
+        self.assertEqual(len(p.value), 1)  # returned object does not alias
+        p.set(v)
+        self.assertEqual(len(p.value), 2)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(p.to_json(), [[[0, 0, 0], [1, 1, 1]], [[2, 2, 2], [3, 3, 3]]])
+
     def test_int_map_rejects_negative(self):
         p = IntMapParameter("m", "M", {1: 1})
         with self.assertRaises(ValueError):
