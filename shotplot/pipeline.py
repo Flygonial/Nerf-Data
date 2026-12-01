@@ -40,10 +40,12 @@ def _jsonable(v):
 
 
 class AnalysisResult:
-    def __init__(self, group, metrics, params_snapshot, preview_fn=None):
+    def __init__(self, group, metrics, params_snapshot, preview_fn=None,
+                 warnings: list[str] | None = None):
         self.group = group
         self.metrics = metrics
         self.params_snapshot = params_snapshot
+        self.warnings: list[str] = list(warnings) if warnings else []
         self._preview_fn = preview_fn
         self._previews = None
 
@@ -78,6 +80,7 @@ class AnalysisResult:
                 lines.append(f"{m.label}: {v:.2f} {m.units}".rstrip())
         if self.group.n == 0:
             lines.append(_NO_HITS)
+        lines.extend(f"Warning: {w}" for w in self.warnings)
         return "\n".join(lines)
 
     def to_json(self) -> dict:
@@ -167,6 +170,7 @@ class Pipeline:
         if role not in self._stages:
             raise ValueError(f"unknown stage role {role!r}")
         self._unsubscribe_stage(role)
+        self.ctx.drop(self._stages[role].PROVIDES)  # old outputs may differ from new
         self._stages[role] = stage
         self._subscribe_stage(stage)
         self._dirty_from(ROLES.index(role))
@@ -247,9 +251,10 @@ class Pipeline:
         snapshot = {r: self._stages[r].to_json() for r in ROLES}
         snapshot["target"] = self.target.to_json()
         ctx, stages, ran = self.ctx.snapshot(), dict(self._stages), set(self._ran)
+        warnings = ctx.get("override_warnings") if ctx.has("override_warnings") else []
         self._result = AnalysisResult(
             group, metrics, snapshot,
-            lambda: self._collect_previews(ctx, stages, ran))
+            lambda: self._collect_previews(ctx, stages, ran), warnings)
         self._metrics_dirty = False
         self._emit("result_ready", self._result)
 

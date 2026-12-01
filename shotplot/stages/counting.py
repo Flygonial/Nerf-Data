@@ -87,7 +87,7 @@ class ManualOverrideCounter(_CounterBase):
         super().__init__()
         self.inner = inner
         self.REQUIRES = inner.REQUIRES
-        self.PROVIDES = inner.PROVIDES
+        self.PROVIDES = tuple(inner.PROVIDES) + ("override_warnings",)
         self.params = ParameterSet("ManualOverrideCounter", [
             IntMapParameter("overrides", "Hit count overrides (blob id -> hits)",
                             overrides or {})])
@@ -98,6 +98,10 @@ class ManualOverrideCounter(_CounterBase):
         blobs = [dataclasses.replace(b, n_hits_override=ov[b.id]) if b.id in ov else b
                  for b in ctx.get("blobs")]
         ctx.set("blobs", blobs, "ManualOverrideCounter")
+        ids = {b.id for b in blobs}
+        ctx.set("override_warnings",
+                [f"override for blob id {i} matches no blob"
+                 for i in sorted(ov) if i not in ids], "ManualOverrideCounter")
 
     def to_json(self):
         return {"strategy": "ManualOverrideCounter", "params": self.params.to_json(),

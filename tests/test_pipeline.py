@@ -157,6 +157,23 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(counts["count"], 2)
         self.assertEqual(counts["blobs"], 1)
 
+    def test_unmatched_override_warns(self):
+        p, _ = make_pipeline()
+        p.replace_stage(ManualOverrideCounter(ArithmeticSeriesCounter(), {1: 2, 99: 3}))
+        res = p.result()
+        self.assertEqual(res.group.n, 5)
+        self.assertEqual(res.warnings, ["override for blob id 99 matches no blob"])
+        self.assertIn("\nWarning: override for blob id 99 matches no blob",
+                      res.report())
+        p.stage("count").params["overrides"].set({1: 2})
+        res = p.result()
+        self.assertEqual(res.warnings, [])
+        self.assertNotIn("Warning", res.report())
+        p.stage("count").params["overrides"].set({99: 3})
+        self.assertEqual(len(p.result().warnings), 1)
+        p.replace_stage(ArithmeticSeriesCounter())
+        self.assertEqual(p.result().warnings, [])
+
     def test_old_stage_unsubscribed(self):
         p, counts = make_pipeline()
         old = p.stage("count")
