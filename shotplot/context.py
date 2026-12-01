@@ -24,5 +24,12 @@ class Context:
             self._data.pop(k, None)
             self._producers.pop(k, None)
 
+    def snapshot(self) -> "Context":
+        """Shallow copy: stages replace their outputs and never mutate them."""
+        snap = Context()
+        snap._data = dict(self._data)
+        snap._producers = dict(self._producers)
+        return snap
+
     def producer(self, key):
         return self._producers.get(key)

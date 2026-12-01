@@ -21,7 +21,7 @@ class ManualCorners(CornerProvider):
         ctx.set("corners_px", self._corners(), "ManualCorners")
 
     def preview(self, ctx):
-        return draw_outline(ctx.get("image"), self._corners())
+        return draw_outline(ctx.get("image"), ctx.get("corners_px"))
 
 
 class ContourCorners(CornerProvider):

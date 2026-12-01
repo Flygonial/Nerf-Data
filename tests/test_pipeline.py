@@ -3,6 +3,9 @@ import os
 import tempfile
 import unittest
 
+import cv2 as cv
+import numpy as np
+
 from shotplot.pipeline import AnalysisResult, Pipeline, TargetSpec
 from shotplot.stages.base import ROLES, ImageSource
 from shotplot.stages.blobs import ContourBlobExtractor
@@ -12,6 +15,7 @@ from shotplot.stages.counting import (ArithmeticSeriesCounter, ManualOverrideCou
 from shotplot.stages.rectify import HomographyRectifier
 from shotplot.stages.segment import HSVColorSegmenter
 from shotplot.stages.shots import DefaultShotBuilder
+from shotplot.viz import draw_outline
 from tests.synth import make_scene
 
 DOTS = [(100, 100), (150, 110), (130, 160), (200, 120)]
@@ -77,6 +81,32 @@ class TestPipeline(unittest.TestCase):
             self.assertEqual(counts[r], 1, r)
         for r in ("segment", "blobs", "count", "shots"):
             self.assertEqual(counts[r], 2, r)
+
+    def test_held_result_previews_not_stale(self):
+        p, _ = make_pipeline()
+        r1 = p.result()
+        mask1 = p.ctx.get("mask")
+        corners1 = p.ctx.get("corners_px")
+        p.stage("segment").params["ranges"].set([((0, 0, 0), (0, 0, 0))])
+        c0 = p.stage("corners").params["corner_0"].value
+        p.stage("corners").params["corner_0"].set((c0[0] + 40, c0[1] + 30))
+        p.run()
+        self.assertFalse(np.array_equal(p.ctx.get("mask"), mask1))
+        np.testing.assert_array_equal(r1.previews["segment"],
+                                      cv.cvtColor(mask1, cv.COLOR_GRAY2BGR))
+        np.testing.assert_array_equal(
+            r1.previews["corners"], draw_outline(p.ctx.get("image"), corners1))
+        self.assertEqual(r1.group.n, 4)
+
+    def test_manual_corners_preview_uses_ctx(self):
+        p, _ = make_pipeline()
+        p.run(until="corners")
+        corners = p.ctx.get("corners_px")
+        c0 = p.stage("corners").params["corner_0"].value
+        p.stage("corners").params["corner_0"].set((c0[0] + 40, c0[1] + 30))
+        p.ctx.set("corners_px", corners, "test")
+        np.testing.assert_array_equal(
+            p.stage("corners").preview(p.ctx), draw_outline(p.ctx.get("image"), corners))
 
     def test_range_change_reruns_no_stage(self):
         p, counts = make_pipeline()

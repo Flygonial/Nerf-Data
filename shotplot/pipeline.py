@@ -228,17 +228,22 @@ class Pipeline:
         metrics = self.registry.compute_all(group, self.target.value("range_mm"))
         snapshot = {r: self._stages[r].to_json() for r in ROLES}
         snapshot["target"] = self.target.to_json()
-        self._result = AnalysisResult(group, metrics, snapshot, self._collect_previews)
+        ctx, stages, ran = self.ctx.snapshot(), dict(self._stages), set(self._ran)
+        self._result = AnalysisResult(
+            group, metrics, snapshot,
+            lambda: self._collect_previews(ctx, stages, ran))
         self._metrics_dirty = False
         self._emit("result_ready", self._result)
 
-    def _collect_previews(self) -> dict:
+    @staticmethod
+    def _collect_previews(ctx, stages, ran) -> dict:
+        """Previews drawn from the context snapshot taken with the result."""
         out = {}
         for role in ROLES:
-            if role not in self._ran:
+            if role not in ran:
                 continue
             try:
-                img = self._stages[role].preview(self.ctx)
+                img = stages[role].preview(ctx)
             except KeyError:
                 continue
             if img is not None:
