@@ -61,6 +61,11 @@ class MetricTests(unittest.TestCase):
             if n.endswith("_mrad"):
                 self.assertIsNone(r[n].value)
 
+    def test_mrad_none_for_nonpositive_range(self):
+        for rng in (0, 0.0, -5.0):
+            r = DEFAULT_REGISTRY.compute_all(group(SQUARE), rng)
+            self.assertIsNone(r["extreme_spread_mrad"].value)
+
     def test_n1_n2_none(self):
         mins = {"count": 0, "centroid": 1, "mean_radius": 1,
                 "legacy_avg_dist_to_center": 1, "legacy_std_of_radii": 1,
