@@ -146,10 +146,15 @@ class Pipeline:
         sets = self._param_sets(stage)
         for ps in sets:
             ps.subscribe_all(cb)
+        stage.subscribe_enabled(cb)
         self._subs[stage.role] = (cb, sets)
 
     def _unsubscribe_stage(self, role):
         cb, sets = self._subs.pop(role)
+        try:
+            self._stages[role].unsubscribe_enabled(cb)
+        except ValueError:
+            pass
         for ps in sets:
             for p in ps:
                 try:
@@ -181,9 +186,22 @@ class Pipeline:
             self._metrics_dirty = True
 
     # --- running -----------------------------------------------------
-    def _run_stage(self, role: str) -> None:
+    def _check_disabled(self, role: str, last: int) -> None:
+        """Raise if a later enabled stage (up to `last`) needs this stage's output."""
+        provides = self._stages[role].PROVIDES
+        for nxt in ROLES[ROLES.index(role) + 1:last + 1]:
+            later = self._stages[nxt]
+            if not later.enabled:
+                continue
+            for key in later.REQUIRES:
+                if key in provides:
+                    raise RuntimeError(
+                        f"stage '{role}' is disabled but '{nxt}' needs its output '{key}'")
+
+    def _run_stage(self, role: str, last: int = len(ROLES) - 1) -> None:
         stage = self._stages[role]
         if not stage.enabled:
+            self._check_disabled(role, last)
             return
         if role == "rectify":
             self.ctx.set("target_spec", {
@@ -212,7 +230,7 @@ class Pipeline:
         last = len(ROLES) - 1 if until is None else ROLES.index(until)
         while self._dirty_index <= last:
             role = ROLES[self._dirty_index]
-            self._run_stage(role)
+            self._run_stage(role, last)
             self._dirty_index += 1
         if until is None:
             self._refresh_result()

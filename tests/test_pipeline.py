@@ -215,11 +215,60 @@ class TestPipeline(unittest.TestCase):
             self.assertTrue(os.path.getsize(path) > 0)
 
     def test_missing_key_message(self):
+        class Needy(HSVColorSegmenter):
+            def process(self, ctx):
+                ctx.get("bogus")
         p, _ = make_pipeline()
-        p.stage("rectify").enabled = False
+        p.replace_stage(Needy())
         with self.assertRaises(KeyError) as cm:
             p.run()
-        self.assertIn("'warped' not produced yet (needed by segment)", str(cm.exception))
+        self.assertIn("'bogus' not produced yet (needed by segment)", str(cm.exception))
+
+    def test_toggle_enabled_reruns_from_role(self):
+        p, counts = make_pipeline()
+        p.run()
+        p.stage("shots").enabled = True  # no change: nothing dirtied
+        p.run()
+        self.assertEqual(counts, {r: 1 for r in ROLES})
+        p.stage("shots").enabled = False
+        p.run()
+        with self.assertRaises(RuntimeError):
+            p.result()
+        p.stage("shots").enabled = True
+        res = p.result()
+        self.assertEqual(res.group.n, 4)
+        self.assertEqual(counts["count"], 1)
+        self.assertEqual(counts["shots"], 2)
+
+    def test_disabled_required_stage_clear_error(self):
+        p, counts = make_pipeline()
+        first = p.result()
+        p.stage("count").enabled = False
+        with self.assertRaises(RuntimeError) as cm:
+            p.run()
+        self.assertEqual(str(cm.exception),
+                         "stage 'count' is disabled but 'shots' needs its output 'blobs'")
+        p.stage("count").enabled = True
+        res = p.result()
+        self.assertEqual(res.group.n, first.group.n)
+        self.assertEqual(res.metrics["extreme_spread"].value,
+                         first.metrics["extreme_spread"].value)
+        self.assertEqual(counts["blobs"], 1)
+        self.assertEqual(counts["count"], 2)
+
+    def test_target_spec_set_before_rectify(self):
+        p, _ = make_pipeline()
+        stage = p.stage("rectify")
+        seen = []
+        orig = stage.process
+
+        def process(ctx):
+            seen.append(ctx.get("target_spec"))
+            return orig(ctx)
+        stage.process = process
+        p.run()
+        self.assertEqual(seen, [{"width_mm": 400.0, "height_mm": 300.0,
+                                 "range_mm": 10000.0}])
 
     def test_missing_role_raises(self):
         p, _ = make_pipeline()

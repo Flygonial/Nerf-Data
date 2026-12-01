@@ -16,7 +16,27 @@ class Stage(ABC):
 
     def __init__(self):
         self.params = ParameterSet(type(self).__name__, [])
-        self.enabled = True
+        self._enabled = True
+        self._enabled_listeners = []
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value) -> None:
+        value = bool(value)
+        if value == self._enabled:
+            return
+        self._enabled = value
+        for fn in list(self._enabled_listeners):
+            fn(self)
+
+    def subscribe_enabled(self, fn) -> None:
+        self._enabled_listeners.append(fn)
+
+    def unsubscribe_enabled(self, fn) -> None:
+        self._enabled_listeners.remove(fn)
 
     @abstractmethod
     def process(self, ctx) -> None:
