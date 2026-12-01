@@ -17,3 +17,16 @@ def draw_outline(img, corners, color=(0, 255, 0), thickness=2):
     pts = np.asarray(corners).reshape(-1, 1, 2).astype(np.int32)
     cv.drawContours(out, [pts], -1, color, thickness)
     return out
+
+
+def draw_blobs(mask_or_img, blobs, color=(0, 255, 0)):
+    """Return a BGR copy with each blob's contour outlined and labelled 'id:n'."""
+    out = mask_or_img.copy()
+    if out.ndim == 2:
+        out = cv.cvtColor(out, cv.COLOR_GRAY2BGR)
+    for b in blobs:
+        cv.drawContours(out, [b.contour], -1, color, 1)
+        x, y = b.centroid_px
+        cv.putText(out, f"{b.id}:{b.effective_hits}", (int(x) + 4, int(y) - 4),
+                   cv.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1, cv.LINE_AA)
+    return out
