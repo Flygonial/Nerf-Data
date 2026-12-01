@@ -1,11 +1,13 @@
 """Dataset records: one JSON file per shoot, with unit-bearing lengths."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 UNIT_TO_MM = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8, "yd": 914.4}
 
 _TOP_KEYS = ("version", "image_path", "target", "range", "setup", "notes", "pipeline")
+_RESERVED_SETUP = ("id", "notes", "image")  # filled in by the loader
 
 
 @dataclass
@@ -14,6 +16,9 @@ class Quantity:
     unit: str
 
     def __post_init__(self):
+        if (isinstance(self.value, bool) or not isinstance(self.value, (int, float))
+                or not math.isfinite(self.value)):
+            raise ValueError(f"quantity value must be a finite number, got {self.value!r}")
         if self.unit not in UNIT_TO_MM:
             raise ValueError(
                 f"unknown unit {self.unit!r}; expected one of {', '.join(UNIT_TO_MM)}")
@@ -29,13 +34,21 @@ class Quantity:
     def from_json(cls, d, what: str = "quantity") -> "Quantity":
         if not isinstance(d, dict) or set(d) != {"value", "unit"}:
             raise ValueError(f"{what} must be an object with 'value' and 'unit'")
-        if isinstance(d["value"], bool) or not isinstance(d["value"], (int, float)):
-            raise ValueError(f"{what}.value must be a number")
-        return cls(d["value"], d["unit"])
+        v = d["value"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError(f"{what}.value must be a finite number")
+        return cls(v, d["unit"])
+
+
+def _positive(d, what):
+    q = Quantity.from_json(d, what)
+    if q.value <= 0:
+        raise ValueError(f"{what} must be greater than 0, got {q.value}")
+    return q
 
 
 def _optional(d, what):
-    return None if d is None else Quantity.from_json(d, what)
+    return None if d is None else _positive(d, what)
 
 
 @dataclass
@@ -73,11 +86,14 @@ class DatasetRecord:
         pipeline = d.get("pipeline") or {}
         if not isinstance(setup, dict):
             raise ValueError("'setup' must be an object")
+        for k in _RESERVED_SETUP:
+            if k in setup:
+                raise ValueError(f"setup key {k!r} is reserved")
         if not isinstance(pipeline, dict):
             raise ValueError("'pipeline' must be an object")
         return cls(
             image_path=d["image_path"],
-            target_width=Quantity.from_json(target["width"], "target.width"),
+            target_width=_positive(target["width"], "target.width"),
             target_height=_optional(target.get("height"), "target.height"),
             range=_optional(d.get("range"), "range"),
             setup=setup, notes=d.get("notes") or "", pipeline=pipeline,

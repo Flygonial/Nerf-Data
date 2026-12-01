@@ -78,6 +78,32 @@ class TestRecord(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "version"):
             DatasetRecord.from_json(base_json(version=2))
 
+    def test_bad_dimensions_rejected(self):
+        mm = lambda v: {"value": v, "unit": "mm"}  # noqa: E731
+        cases = [
+            ("target.width", {"target": {"width": mm(0), "height": None}}),
+            ("target.width", {"target": {"width": mm(-411), "height": None}}),
+            ("target.width", {"target": {"width": mm(float("nan")), "height": None}}),
+            ("target.height", {"target": {"width": mm(400), "height": mm(0)}}),
+            ("range", {"range": {"value": -1, "unit": "ft"}}),
+        ]
+        for key, over in cases:
+            with self.subTest(over=over):
+                with self.assertRaisesRegex(ValueError, key.replace(".", r"\.")):
+                    DatasetRecord.from_json(base_json(**over))
+
+    def test_quantity_requires_finite(self):
+        for v in (float("nan"), float("inf"), "3", None):
+            with self.subTest(v=v):
+                with self.assertRaises(ValueError):
+                    Quantity(v, "mm")
+
+    def test_reserved_setup_keys_rejected(self):
+        for key in ("id", "notes", "image"):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError, repr(key)):
+                    DatasetRecord.from_json(base_json(setup={key: "x"}))
+
     def test_setup_free_form_kept(self):
         d = base_json(setup={"a": {"b": {"c": [1, {"d": None}]}}})
         r = DatasetRecord.from_json(d)
