@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import os
 from pathlib import Path
 
 from shotplot.dataset import UNIT_TO_MM, DatasetRecord, Quantity
@@ -95,7 +96,9 @@ def build_pipeline(record: DatasetRecord, base_dir: Path,
     metadata = {**record.setup, "notes": record.notes, "image": record.image_path}
     if record_id is not None:
         metadata["id"] = record_id
-    return Pipeline(stages, target, metadata)
+    pipeline = Pipeline(stages, target, metadata)
+    pipeline.source_dir = Path(base_dir)
+    return pipeline
 
 
 def _from_mm(mm, original: Quantity | None) -> Quantity | None:
@@ -137,10 +140,21 @@ class PresetStore:
 
     def save(self, name: str, record: DatasetRecord, pipeline: Pipeline) -> None:
         synced = sync_record(record, pipeline)
+        synced.image_path = self._rebase(synced.image_path, pipeline.source_dir)
         self.directory.mkdir(parents=True, exist_ok=True)
         self._path(name).write_text(
             json.dumps(synced.to_json(), indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8")
+
+    def _rebase(self, image_path: str, source_dir) -> str:
+        """Keep a relative image_path pointing at the same file from this store."""
+        if source_dir is None or Path(image_path).is_absolute():
+            return image_path
+        image = os.path.abspath(Path(source_dir) / image_path)
+        try:
+            return Path(os.path.relpath(image, os.path.abspath(self.directory))).as_posix()
+        except ValueError:  # different drive on Windows: no relative path exists
+            return Path(image).as_posix()
 
     def list(self) -> list[str]:
         if not self.directory.is_dir():

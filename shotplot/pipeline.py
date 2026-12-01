@@ -5,13 +5,12 @@ import re
 from typing import Callable
 
 from shotplot.context import Context
+from shotplot.dataset import UNIT_TO_MM
 from shotplot.metrics import DEFAULT_REGISTRY, MetricRegistry
 from shotplot.parameters import Parameter, ParameterSet
 from shotplot.stages.base import ROLES, Stage
 from shotplot.stages.counting import ManualOverrideCounter
 
-_MM_PER_UNIT = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8,
-                "yd": 914.4}
 _NO_HITS = "No hits found — check the colour range."
 _MISSING = re.compile(r"^'(.+)' not produced yet")
 
@@ -56,7 +55,7 @@ class AnalysisResult:
         return self._previews
 
     def report(self, units: str = "in") -> str:
-        if units not in _MM_PER_UNIT:
+        if units not in UNIT_TO_MM:
             raise ValueError(f"unknown unit {units!r}")
         lines = [self.group.label or "Shot group", f"Shots: {self.group.n}"]
         for name, m in self.metrics.items():
@@ -68,7 +67,7 @@ class AnalysisResult:
             elif m.kind == "length":
                 s = f"{m.label}: {v:.2f} mm"
                 if units != "mm":
-                    s += f" ({v / _MM_PER_UNIT[units]:.2f} {units})"
+                    s += f" ({v / UNIT_TO_MM[units]:.2f} {units})"
                 lines.append(s)
             elif m.kind == "angle":
                 lines.append(f"{m.label}: {v:.2f} mrad")
@@ -112,6 +111,9 @@ class Pipeline:
         self._stages = by_role
         self.target = target
         self.metadata = dict(metadata) if metadata else {}
+        # Directory a record's relative image_path is resolved against (set by
+        # presets.build_pipeline; used to re-base the path when saving elsewhere).
+        self.source_dir = None
         self.registry = registry
         self.ctx = Context()
         self._ran: set[str] = set()

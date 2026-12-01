@@ -1,3 +1,5 @@
+import dataclasses
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -216,6 +218,21 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(out.range, Quantity(10668.0, "mm"))
         self.assertIsNone(r.range)  # input record untouched
 
+    def test_save_rebases_relative_image_path(self):
+        src = self.dir / "a" / "b"
+        src.mkdir(parents=True)
+        (self.dir / "a" / "scene.png").write_bytes((self.dir / "scene.png").read_bytes())
+        rec = self.record(image_path="../scene.png")
+        (src / "orig.json").write_text(json.dumps(rec.to_json()), encoding="utf-8")
+        r, p = PresetStore(src).load("orig")
+        dest = self.dir / "elsewhere" / "deeper"
+        PresetStore(dest).save("copy", r, p)
+        r2, p2 = PresetStore(dest).load("copy")
+        self.assertEqual(r2.image_path, "../../a/scene.png")
+        self.assertEqual(p2.result().group.n, len(DOTS))
+        PresetStore(src).save("same_dir", r, p)  # same directory: unchanged
+        self.assertEqual(PresetStore(src).load("same_dir")[0].image_path, "../scene.png")
+
     def test_store_missing_name(self):
         with self.assertRaises(FileNotFoundError):
             PresetStore(self.dir).load("absent")
@@ -231,10 +248,11 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(store.list(), ["a_rec", "b_rec"])
         raw = (pdir / "a_rec.json").read_text(encoding="utf-8")
         self.assertIn('\n  "version"', raw)
-        # image_path is relative to the store directory, so put the image there
-        (pdir / "scene.png").write_bytes((self.dir / "scene.png").read_bytes())
+        # image_path is re-based so it still points at self.dir / scene.png
         rec2, p2 = store.load("a_rec")
-        self.assertEqual(rec2, sync_record(r, p))
+        self.assertEqual(rec2.image_path, "../scene.png")
+        self.assertEqual(rec2, dataclasses.replace(sync_record(r, p),
+                                                   image_path="../scene.png"))
         self.assertEqual(p2.metadata["id"], "a_rec")
         self.assertEqual(p2.result().group.n, len(DOTS))
         rec3, p3 = store.load_path(pdir / "b_rec.json")
@@ -246,7 +264,6 @@ class TestNewSheetRecord(unittest.TestCase):
     """The README "New sheet of paper" record shape, end to end."""
 
     def test_inch_homography_record_recovers_dots(self):
-        import json
         w_mm, h_mm = 11 * 25.4, 8.5 * 25.4
         dots = [(50, 50), (140, 100), (200, 160), (100, 180)]
         img, corners = make_scene(width_mm=w_mm, height_mm=h_mm, px_per_mm=2.0,

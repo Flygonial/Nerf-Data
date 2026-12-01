@@ -58,7 +58,39 @@ class CliTests(unittest.TestCase):
     def test_bad_preset_exit_2(self):
         r = run_cli("no_such_file.json")
         self.assertEqual(r.returncode, 2)
-        self.assertTrue(r.stderr.startswith("error:"), r.stderr)
+        self.assertTrue(r.stderr.startswith("error: no_such_file.json: "), r.stderr)
+
+    def test_missing_image_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = write_record(tmp, "a", "T19")
+            (Path(tmp) / "a.png").unlink()
+            r = run_cli(a)
+            self.assertEqual(r.returncode, 2)
+            self.assertTrue(r.stderr.startswith(f"error: {a}: image not found: "),
+                            r.stderr)
+            self.assertIn("a.png", r.stderr)
+
+    def test_duplicate_id_exit_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "x").mkdir()
+            (Path(tmp) / "y").mkdir()
+            a = write_record(Path(tmp) / "x", "a", "T19")
+            b = write_record(Path(tmp) / "y", "a", "Lynx")
+            r = run_cli(a, b, "--headless", Path(tmp) / "o")
+            self.assertEqual(r.returncode, 2)
+            self.assertTrue(r.stderr.startswith("error:"), r.stderr)
+            self.assertIn("duplicate dataset id 'a'", r.stderr)
+
+    def test_key_error_printed_without_quotes(self):
+        from unittest import mock
+        import io
+        from shotplot import __main__ as cli
+        err = io.StringIO()
+        with mock.patch.object(cli.Workspace, "open",
+                               side_effect=KeyError("'mask' not produced yet")), \
+                mock.patch.object(cli.sys, "stderr", err):
+            self.assertEqual(cli.main(["rec.json", "--headless", "unused"]), 2)
+        self.assertEqual(err.getvalue(), "error: rec.json: 'mask' not produced yet\n")
 
     def test_headless_compare_synthetic(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -81,6 +113,15 @@ class WorkspaceTests(unittest.TestCase):
             self.assertIn("T19", lines[1])
             self.assertIn("Lynx", lines[2])
             self.assertEqual(set(ws.results()), {"one", "two"})
+
+    def test_duplicate_id_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "x").mkdir()
+            (Path(tmp) / "y").mkdir()
+            ws = Workspace()
+            ws.open(write_record(Path(tmp) / "x", "same", "T19"))
+            with self.assertRaisesRegex(ValueError, "duplicate dataset id 'same'"):
+                ws.open(write_record(Path(tmp) / "y", "same", "Lynx"))
 
 
 if __name__ == "__main__":

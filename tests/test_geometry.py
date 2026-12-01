@@ -27,6 +27,11 @@ class GeometryTests(unittest.TestCase):
             order_points(np.array([(0, 0), (10, 10), (20, 20), (30, 30)],
                                   dtype=np.float32))
 
+    def test_order_points_tied_sums_raise(self):
+        diamond = np.array([(0, 50), (50, 0), (100, 50), (50, 100)], dtype=np.float32)
+        with self.assertRaisesRegex(ValueError, "same point"):
+            order_points(diamond)
+
     def test_homography_maps_corners_to_mm(self):
         corners = np.array([(100, 50), (500, 70), (520, 300), (90, 280)],
                            dtype=np.float32)

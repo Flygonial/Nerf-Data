@@ -1,4 +1,6 @@
 """Image sources."""
+import errno
+
 import cv2 as cv
 import numpy as np
 
@@ -14,11 +16,12 @@ class FileImageSource(ImageSource):
 
     def process(self, ctx):
         path = self.params["path"].value
+        missing = FileNotFoundError(errno.ENOENT, "image not found", path)
         try:
             data = np.fromfile(path, np.uint8)
         except OSError:
-            raise FileNotFoundError(path) from None
+            raise missing from None
         image = cv.imdecode(data, cv.IMREAD_COLOR) if data.size else None
         if image is None:
-            raise FileNotFoundError(path)
+            raise missing
         ctx.set("image", image, "FileImageSource")

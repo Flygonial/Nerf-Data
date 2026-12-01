@@ -21,36 +21,60 @@ def _parser():
     return p
 
 
+class _RecordError(Exception):
+    """An error raised while handling one record file."""
+
+    def __init__(self, path, error: Exception):
+        super().__init__(str(error))
+        self.path = path
+        self.error = error
+
+
+def _message(e: Exception) -> str:
+    if isinstance(e, KeyError) and e.args:
+        return str(e.args[0])  # no repr quotes
+    if isinstance(e, OSError) and e.filename is not None and e.strerror:
+        return f"{e.strerror}: {e.filename}"
+    return str(e)
+
+
 def _run(args):
     ws = Workspace()
     out_dir = Path(args.headless) if args.headless else None
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
     for path in args.presets:
-        pipeline = ws.open(path)
-        rid = pipeline.metadata["id"]
-        result = pipeline.result()
-        report = result.report(args.units)
-        previews = result.previews
-        if out_dir is None:
-            for role, img in previews.items():
-                cv.imshow(f"{rid} {role}", fit_height(img))
-            if previews:
-                cv.waitKey(0)
-                cv.destroyAllWindows()
-        else:
-            for role, img in previews.items():
-                ok, buf = cv.imencode(".png", img)
-                if not ok:
-                    raise RuntimeError(f"could not encode {role} preview")
-                buf.tofile(str(out_dir / f"{rid}_{role}.png"))
-            result.to_csv(out_dir / f"{rid}_shots.csv")
-            (out_dir / f"{rid}_report.txt").write_text(report + "\n", encoding="utf-8")
-        print(f"== {rid} ==")
-        print(report)
+        try:
+            _run_one(ws, path, args, out_dir)
+        except Exception as e:  # noqa: BLE001 - attach the record path
+            raise _RecordError(path, e) from e
     if args.compare:
         print()
         print(ws.compare(units=args.units))
+
+
+def _run_one(ws, path, args, out_dir):
+    pipeline = ws.open(path)
+    rid = pipeline.metadata["id"]
+    result = pipeline.result()
+    report = result.report(args.units)
+    previews = result.previews
+    if out_dir is None:
+        for role, img in previews.items():
+            cv.imshow(f"{rid} {role}", fit_height(img))
+        if previews:
+            cv.waitKey(0)
+            cv.destroyAllWindows()
+    else:
+        for role, img in previews.items():
+            ok, buf = cv.imencode(".png", img)
+            if not ok:
+                raise RuntimeError(f"could not encode {role} preview")
+            buf.tofile(str(out_dir / f"{rid}_{role}.png"))
+        result.to_csv(out_dir / f"{rid}_shots.csv")
+        (out_dir / f"{rid}_report.txt").write_text(report + "\n", encoding="utf-8")
+    print(f"== {rid} ==")
+    print(report)
 
 
 def _safe_streams():
@@ -70,8 +94,11 @@ def main(argv=None):
     args = _parser().parse_args(argv)
     try:
         _run(args)
+    except _RecordError as e:
+        print(f"error: {e.path}: {_message(e.error)}", file=sys.stderr)
+        return 2
     except Exception as e:  # noqa: BLE001 - top-level CLI boundary
-        print(f"error: {e}", file=sys.stderr)
+        print(f"error: {_message(e)}", file=sys.stderr)
         return 2
     return 0
 

@@ -8,13 +8,13 @@ def order_points(pts):
     pts = np.asarray(pts, dtype=np.float32)
     if pts.ndim != 2 or pts.shape != (4, 2):
         raise ValueError(f"expected 4 points of shape (4, 2), got {pts.shape}")
-    rect = np.zeros((4, 2), dtype="float32")
     s = pts.sum(axis=1)
-    rect[0] = pts[np.argmin(s)]
-    rect[2] = pts[np.argmax(s)]
     diff = np.diff(pts, axis=1)
-    rect[1] = pts[np.argmin(diff)]
-    rect[3] = pts[np.argmax(diff)]
+    idx = [np.argmin(s), np.argmin(diff), np.argmax(s), np.argmax(diff)]
+    if len(set(int(i) for i in idx)) != 4:
+        raise ValueError("ambiguous corners: two corners map to the same point "
+                         "(target rotated about 45 degrees?)")
+    rect = pts[idx].astype("float32")
     x, y = rect[:, 0].astype(np.float64), rect[:, 1].astype(np.float64)
     area = 0.5 * abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
     if area < 1.0:

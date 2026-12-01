@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from shotplot.pipeline import _MM_PER_UNIT, AnalysisResult, Pipeline
+from shotplot.dataset import UNIT_TO_MM
+from shotplot.pipeline import AnalysisResult, Pipeline
 from shotplot.presets import PresetStore
 
 DEFAULT_COMPARE = ["count", "extreme_spread", "sigma_radial", "mean_radius",
@@ -16,14 +17,17 @@ class Workspace:
 
     def open(self, path) -> Pipeline:
         _record, pipeline = PresetStore(Path(path).parent).load_path(path)
-        self._pipelines[pipeline.metadata["id"]] = pipeline
+        rid = pipeline.metadata["id"]
+        if rid in self._pipelines:
+            raise ValueError(f"duplicate dataset id '{rid}'")
+        self._pipelines[rid] = pipeline
         return pipeline
 
     def results(self) -> dict[str, AnalysisResult]:
         return {k: p.result() for k, p in self._pipelines.items()}
 
     def compare(self, metrics: list[str] = DEFAULT_COMPARE, units: str = "in") -> str:
-        if units not in _MM_PER_UNIT:
+        if units not in UNIT_TO_MM:
             raise ValueError(f"unknown unit {units!r}")
         results = self.results()
         setup_keys: list[str] = []
@@ -60,7 +64,7 @@ class Workspace:
         if v is None:
             return "n/a"
         if m.kind == "length":
-            return f"{v / _MM_PER_UNIT[units]:.2f}"
+            return f"{v / UNIT_TO_MM[units]:.2f}"
         if m.kind == "count":
             return str(int(v))
         return f"{v:.2f}"
