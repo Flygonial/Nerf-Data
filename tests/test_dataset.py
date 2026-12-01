@@ -242,5 +242,45 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(p3.metadata["id"], "b_rec")
 
 
+class TestNewSheetRecord(unittest.TestCase):
+    """The README "New sheet of paper" record shape, end to end."""
+
+    def test_inch_homography_record_recovers_dots(self):
+        import json
+        w_mm, h_mm = 11 * 25.4, 8.5 * 25.4
+        dots = [(50, 50), (140, 100), (200, 160), (100, 180)]
+        img, corners = make_scene(width_mm=w_mm, height_mm=h_mm, px_per_mm=2.0,
+                                  dots_mm=dots, dot_radius_mm=5)
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "photos").mkdir()
+            ok, buf = cv.imencode(".png", img)
+            (d / "photos" / "sheet.png").write_bytes(buf.tobytes())
+            (d / "records").mkdir()
+            record = {
+                "version": 1,
+                "image_path": "../photos/sheet.png",
+                "target": {"width": {"value": 11, "unit": "in"},
+                           "height": {"value": 8.5, "unit": "in"}},
+                "range": {"value": 10, "unit": "yd"},
+                "setup": {"blaster": "Example"},
+                "notes": "",
+                "pipeline": {
+                    "corners": {"strategy": "ManualCorners", "params": {
+                        f"corner_{i}": list(c) for i, c in enumerate(corners)}},
+                    "rectify": {"strategy": "HomographyRectifier", "params": {}},
+                },
+            }
+            path = d / "records" / "sheet.json"
+            path.write_text(json.dumps(record), encoding="utf-8")
+            _rec, p = PresetStore(d / "records").load_path(path)
+            group = p.result().group
+        self.assertEqual(group.n, len(dots))
+        got = sorted(s.xy_mm for s in group.shots)
+        for (gx, gy), (ex, ey) in zip(got, sorted(dots)):
+            self.assertLess(abs(gx - ex), 1.0)
+            self.assertLess(abs(gy - ey), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

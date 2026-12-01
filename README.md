@@ -20,6 +20,44 @@ Useful options: `--units in|mm` (report units) and `--compare` (table of all giv
 
 To make a new record, copy a file in `presets/`, then edit the image path, the target width and range, the `setup` notes, and the four corner pixel positions. Record files are plain JSON.
 
+## New sheet of paper
+
+A record for a photo of a fresh 11 × 8.5 in sheet, rectified with a full homography:
+
+```json
+{
+  "version": 1,
+  "image_path": "../photos/letter_sheet_10yd.jpg",
+  "target": {
+    "width": {"value": 11, "unit": "in"},
+    "height": {"value": 8.5, "unit": "in"}
+  },
+  "range": {"value": 10, "unit": "yd"},
+  "setup": {"blaster": "T19", "dart": "Accufake"},
+  "notes": "",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [412, 233],
+        "corner_1": [1510, 251],
+        "corner_2": [1498, 1102],
+        "corner_3": [405, 1090]
+      }
+    },
+    "rectify": {"strategy": "HomographyRectifier", "params": {}}
+  }
+}
+```
+
+- `image_path` is resolved relative to the record file, not the current directory.
+- Lengths are `{"value": ..., "unit": ...}` with unit one of `mm`, `cm`, `m`, `in`, `ft`, `yd`. Width, height and range must be greater than 0. `width` is the side running left to right in the photo.
+- `HomographyRectifier` needs the target height. `LegacyEdgeLengthRectifier` (the old script's warp) needs only the width.
+- Corner positions are pixel `[x, y]` coordinates in the original photo, in any order. Read them from any image viewer or editor that shows the cursor's pixel position (for example Paint, GIMP or Photoshop) by hovering over each corner of the sheet.
+- On a high-contrast background (white sheet on a dark surface), `"corners": {"strategy": "ContourCorners", "params": {}}` finds the sheet automatically instead.
+- Roles you leave out get defaults: `segment` = `HSVColorSegmenter` (blue darts), `blobs` = `ContourBlobExtractor`, `count` = `ArithmeticSeriesCounter` (the legacy arithmetic counter), `shots` = `DefaultShotBuilder`. `corners` and `rectify` are required.
+- `setup` is free-form, except that the keys `id`, `notes` and `image` are reserved.
+
 Run the tests from the repository root:
 
     python -m unittest discover -s tests -t . -v
