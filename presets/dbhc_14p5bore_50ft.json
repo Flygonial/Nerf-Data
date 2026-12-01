@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "image_path": "../39.5DBHC 50ft 14.5Bore.jpg",
+  "target": {
+    "width": {
+      "value": 558,
+      "unit": "mm"
+    },
+    "height": null
+  },
+  "range": {
+    "value": 50,
+    "unit": "ft"
+  },
+  "setup": {
+    "barrel": "39.5 DBHC",
+    "bore_mm": 14.5,
+    "dart": "DZ Max"
+  },
+  "notes": "14.5 bore version; 14.5mm bore DZ Max data",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [
+          271,
+          381
+        ],
+        "corner_1": [
+          729,
+          339
+        ],
+        "corner_2": [
+          716,
+          933
+        ],
+        "corner_3": [
+          263,
+          922
+        ]
+      }
+    },
+    "rectify": {
+      "strategy": "LegacyEdgeLengthRectifier",
+      "params": {}
+    },
+    "count": {
+      "strategy": "ArithmeticSeriesCounter",
+      "params": {
+        "reference": "min"
+      }
+    },
+    "shots": {
+      "strategy": "DefaultShotBuilder",
+      "params": {
+        "integer_centroids": true
+      }
+    }
+  }
+}

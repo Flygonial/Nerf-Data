@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "image_path": "../39.5DBHC BCAR 50ft.jpg",
+  "target": {
+    "width": {
+      "value": 558,
+      "unit": "mm"
+    },
+    "height": null
+  },
+  "range": {
+    "value": 50,
+    "unit": "ft"
+  },
+  "setup": {
+    "barrel": "39.5 DBHC BCAR",
+    "bore_mm": 14.5,
+    "dart": "DZ Max"
+  },
+  "notes": "BCAR DZ Max shoot; 14.5mm bore DZ Max data",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [
+          269,
+          374
+        ],
+        "corner_1": [
+          728,
+          327
+        ],
+        "corner_2": [
+          714,
+          924
+        ],
+        "corner_3": [
+          263,
+          914
+        ]
+      }
+    },
+    "rectify": {
+      "strategy": "LegacyEdgeLengthRectifier",
+      "params": {}
+    },
+    "count": {
+      "strategy": "ArithmeticSeriesCounter",
+      "params": {
+        "reference": "min"
+      }
+    },
+    "shots": {
+      "strategy": "DefaultShotBuilder",
+      "params": {
+        "integer_centroids": true
+      }
+    }
+  }
+}

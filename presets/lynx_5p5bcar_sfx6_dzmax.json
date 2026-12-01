@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "image_path": "../Lynx18in5.5BCARTest.jpg",
+  "target": {
+    "width": {
+      "value": 558,
+      "unit": "mm"
+    },
+    "height": null
+  },
+  "range": null,
+  "setup": {
+    "blaster": "Lynx",
+    "barrel": "5.5° 3-BCAR",
+    "dart": "DZ Max",
+    "motors": "SF-X6"
+  },
+  "notes": "5.5 3 BCAR Lynx DZ Max shoot",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [
+          494,
+          98
+        ],
+        "corner_1": [
+          835,
+          174
+        ],
+        "corner_2": [
+          830,
+          549
+        ],
+        "corner_3": [
+          491,
+          546
+        ]
+      }
+    },
+    "rectify": {
+      "strategy": "LegacyEdgeLengthRectifier",
+      "params": {}
+    },
+    "count": {
+      "strategy": "ArithmeticSeriesCounter",
+      "params": {
+        "reference": "min"
+      }
+    },
+    "shots": {
+      "strategy": "DefaultShotBuilder",
+      "params": {
+        "integer_centroids": true
+      }
+    }
+  }
+}

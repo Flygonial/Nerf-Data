@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "image_path": "../t19_accufake_nitrofoam_fl_35ft_14bore.jpg",
+  "target": {
+    "width": {
+      "value": 411,
+      "unit": "mm"
+    },
+    "height": null
+  },
+  "range": {
+    "value": 35,
+    "unit": "ft"
+  },
+  "setup": {
+    "blaster": "T19",
+    "dart": "Accufake",
+    "foam": "Nitro",
+    "drive": "flywheel",
+    "bore_mm": 14
+  },
+  "notes": "",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [
+          1095,
+          263
+        ],
+        "corner_1": [
+          1097,
+          565
+        ],
+        "corner_2": [
+          865,
+          564
+        ],
+        "corner_3": [
+          867,
+          254
+        ]
+      }
+    },
+    "rectify": {
+      "strategy": "LegacyEdgeLengthRectifier",
+      "params": {}
+    },
+    "count": {
+      "strategy": "ArithmeticSeriesCounter",
+      "params": {
+        "reference": "min"
+      }
+    },
+    "shots": {
+      "strategy": "DefaultShotBuilder",
+      "params": {
+        "integer_centroids": true
+      }
+    }
+  }
+}

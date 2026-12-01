@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "image_path": "../lynx47cmkuryv2.jpg",
+  "target": {
+    "width": {
+      "value": 558,
+      "unit": "mm"
+    },
+    "height": null
+  },
+  "range": null,
+  "setup": {
+    "blaster": "Lynx",
+    "barrel": "5.5° 3-BCAR, Kury 47mm",
+    "dart": "DZ Max",
+    "motors": "SF-X3"
+  },
+  "notes": "5.5 3BCAR Lynx DZ Max Kury SF-X3 shoot",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [
+          574,
+          143
+        ],
+        "corner_1": [
+          891,
+          204
+        ],
+        "corner_2": [
+          905,
+          563
+        ],
+        "corner_3": [
+          564,
+          573
+        ]
+      }
+    },
+    "rectify": {
+      "strategy": "LegacyEdgeLengthRectifier",
+      "params": {}
+    },
+    "count": {
+      "strategy": "ArithmeticSeriesCounter",
+      "params": {
+        "reference": "min"
+      }
+    },
+    "shots": {
+      "strategy": "DefaultShotBuilder",
+      "params": {
+        "integer_centroids": true
+      }
+    }
+  }
+}
