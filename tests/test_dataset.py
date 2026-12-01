@@ -1,0 +1,220 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2 as cv
+
+from shotplot.dataset import UNIT_TO_MM, DatasetRecord, Quantity
+from shotplot.presets import STRATEGIES, PresetStore, build_pipeline, sync_record
+from tests.synth import make_scene
+
+DOTS = [(100, 100), (150, 110), (130, 160), (200, 120)]
+
+
+def legacy_pipeline_json(corners):
+    return {
+        "corners": {"strategy": "ManualCorners",
+                    "params": {f"corner_{i}": list(c) for i, c in enumerate(corners)}},
+        "rectify": {"strategy": "LegacyEdgeLengthRectifier", "params": {}},
+        "count": {"strategy": "ArithmeticSeriesCounter",
+                  "params": {"reference": "min"}},
+        "shots": {"strategy": "DefaultShotBuilder",
+                  "params": {"integer_centroids": True}},
+    }
+
+
+def base_json(**over):
+    d = {"version": 1, "image_path": "scene.png",
+         "target": {"width": {"value": 400, "unit": "mm"}, "height": None},
+         "range": {"value": 35, "unit": "ft"},
+         "setup": {"blaster": "T19", "extra": {"barrel": [1, 2]}},
+         "notes": "hi", "pipeline": {}}
+    d.update(over)
+    return d
+
+
+class TestQuantity(unittest.TestCase):
+    def test_quantity_units(self):
+        self.assertEqual(Quantity(35, "ft").mm, 10668.0)
+        self.assertEqual(Quantity(2, "cm").mm, 20)
+        self.assertEqual(UNIT_TO_MM["in"], 25.4)
+        with self.assertRaises(ValueError):
+            Quantity(1, "furlong")
+        with self.assertRaises(ValueError):
+            Quantity.from_json({"value": 1, "unit": "furlong"})
+
+    def test_quantity_json(self):
+        q = Quantity(3.5, "yd")
+        self.assertEqual(q.to_json(), {"value": 3.5, "unit": "yd"})
+        self.assertEqual(Quantity.from_json(q.to_json()), q)
+
+
+class TestRecord(unittest.TestCase):
+    def test_record_roundtrip(self):
+        d = base_json(target={"width": {"value": 16, "unit": "in"},
+                              "height": {"value": 9, "unit": "in"}})
+        r = DatasetRecord.from_json(d)
+        self.assertEqual(r.to_json(), d)
+        self.assertEqual(DatasetRecord.from_json(r.to_json()), r)
+
+    def test_roundtrip_null_range(self):
+        r = DatasetRecord.from_json(base_json(range=None))
+        self.assertIsNone(r.range)
+        self.assertEqual(DatasetRecord.from_json(r.to_json()), r)
+
+    def test_unknown_top_key_rejected(self):
+        with self.assertRaisesRegex(ValueError, "bogus"):
+            DatasetRecord.from_json(base_json(bogus=1))
+
+    def test_missing_width_rejected(self):
+        for tgt in ({"height": None}, {"width": None}):
+            with self.assertRaisesRegex(ValueError, "width"):
+                DatasetRecord.from_json(base_json(target=tgt))
+
+    def test_bad_target_key_and_version(self):
+        with self.assertRaisesRegex(ValueError, "depth"):
+            DatasetRecord.from_json(base_json(
+                target={"width": {"value": 1, "unit": "mm"}, "depth": None}))
+        with self.assertRaisesRegex(ValueError, "version"):
+            DatasetRecord.from_json(base_json(version=2))
+
+    def test_setup_free_form_kept(self):
+        d = base_json(setup={"a": {"b": {"c": [1, {"d": None}]}}})
+        r = DatasetRecord.from_json(d)
+        self.assertEqual(r.to_json()["setup"], d["setup"])
+
+
+class TestBuild(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        img, self.corners = make_scene(dots_mm=DOTS, dot_radius_mm=5)
+        ok, buf = cv.imencode(".png", img)
+        (self.dir / "scene.png").write_bytes(buf.tobytes())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def record(self, **over):
+        return DatasetRecord.from_json(base_json(
+            pipeline=legacy_pipeline_json(self.corners), **over))
+
+    def test_strategies_cover_all(self):
+        self.assertEqual(len(STRATEGIES), 11)
+
+    def test_build_pipeline_legacy(self):
+        p = build_pipeline(self.record(), self.dir, record_id="rec1")
+        res = p.result()
+        self.assertEqual(res.group.n, len(DOTS))
+        self.assertEqual(p.metadata["id"], "rec1")
+        self.assertEqual(p.metadata["image"], "scene.png")
+        self.assertEqual(p.metadata["blaster"], "T19")
+        self.assertEqual(p.target.value("range_mm"), 10668.0)
+
+    def test_defaults_for_optional_roles(self):
+        pj = legacy_pipeline_json(self.corners)
+        del pj["count"], pj["shots"]
+        r = DatasetRecord.from_json(base_json(pipeline=pj))
+        p = build_pipeline(r, self.dir)
+        self.assertEqual(type(p.stage("segment")).__name__, "HSVColorSegmenter")
+        self.assertEqual(type(p.stage("count")).__name__, "ArithmeticSeriesCounter")
+        self.assertNotIn("id", p.metadata)
+
+    def test_required_roles_and_unknowns(self):
+        pj = legacy_pipeline_json(self.corners)
+
+        def build(pipeline):
+            return build_pipeline(
+                DatasetRecord.from_json(base_json(pipeline=pipeline)), self.dir)
+
+        for role in ("corners", "rectify"):
+            bad = {k: v for k, v in pj.items() if k != role}
+            with self.assertRaisesRegex(ValueError, role):
+                build(bad)
+        with self.assertRaisesRegex(ValueError, "wobble"):
+            build({**pj, "wobble": {}})
+        with self.assertRaisesRegex(ValueError, "source"):
+            build({**pj, "source": {}})
+        with self.assertRaisesRegex(ValueError, "Nope"):
+            build({**pj, "count": {"strategy": "Nope", "params": {}}})
+        with self.assertRaisesRegex(ValueError, "count"):
+            build({**pj, "count": {"strategy": "DefaultShotBuilder", "params": {}}})
+        with self.assertRaisesRegex(ValueError, "nope"):
+            build({**pj, "count": {"strategy": "ArithmeticSeriesCounter",
+                                   "params": {"nope": 1}}})
+
+    def test_missing_corner_rejected(self):
+        pj = legacy_pipeline_json(self.corners)
+        del pj["corners"]["params"]["corner_2"]
+        with self.assertRaisesRegex(ValueError, "corner_2"):
+            build_pipeline(DatasetRecord.from_json(base_json(pipeline=pj)), self.dir)
+
+    def test_homography_without_height_rejected(self):
+        pj = legacy_pipeline_json(self.corners)
+        pj["rectify"] = {"strategy": "HomographyRectifier", "params": {}}
+        r = DatasetRecord.from_json(base_json(pipeline=pj))
+        with self.assertRaisesRegex(
+                ValueError, "target height required for HomographyRectifier"):
+            build_pipeline(r, self.dir)
+        r = DatasetRecord.from_json(base_json(
+            pipeline=pj, target={"width": {"value": 400, "unit": "mm"},
+                                 "height": {"value": 300, "unit": "mm"}}))
+        self.assertEqual(build_pipeline(r, self.dir).result().group.n, len(DOTS))
+
+    def test_override_counter_json(self):
+        pj = legacy_pipeline_json(self.corners)
+        pj["count"] = {"strategy": "ManualOverrideCounter",
+                       "params": {"overrides": {"1": 2}},
+                       "inner": {"strategy": "RoundedAreaCounter",
+                                 "params": {"circularity_min": 0.7}}}
+        r = DatasetRecord.from_json(base_json(pipeline=pj))
+        p = build_pipeline(r, self.dir)
+        out = sync_record(r, p)
+        c = out.pipeline["count"]
+        self.assertEqual(c["strategy"], "ManualOverrideCounter")
+        self.assertEqual(c["params"], {"overrides": {"1": 2}})
+        self.assertEqual(c["inner"]["strategy"], "RoundedAreaCounter")
+        self.assertEqual(c["inner"]["params"]["circularity_min"], 0.7)
+        self.assertNotIn("source", out.pipeline)
+        p2 = build_pipeline(out, self.dir)
+        self.assertEqual(sync_record(out, p2), out)
+
+    def test_sync_units(self):
+        r = self.record(target={"width": {"value": 16, "unit": "in"}, "height": None},
+                        range=None)
+        p = build_pipeline(r, self.dir)
+        p.target.update(width_mm=508.0, height_mm=254.0, range_mm=10668.0)
+        out = sync_record(r, p)
+        self.assertEqual(out.target_width, Quantity(20.0, "in"))
+        self.assertEqual(out.target_height, Quantity(254.0, "mm"))
+        self.assertEqual(out.range, Quantity(10668.0, "mm"))
+        self.assertIsNone(r.range)  # input record untouched
+
+    def test_store_missing_name(self):
+        with self.assertRaises(FileNotFoundError):
+            PresetStore(self.dir).load("absent")
+
+    def test_store_save_load_list(self):
+        pdir = self.dir / "presets"
+        store = PresetStore(pdir)
+        self.assertEqual(store.list(), [])
+        r = self.record()
+        p = build_pipeline(r, self.dir)
+        store.save("b_rec", r, p)
+        store.save("a_rec", r, p)
+        self.assertEqual(store.list(), ["a_rec", "b_rec"])
+        raw = (pdir / "a_rec.json").read_text(encoding="utf-8")
+        self.assertIn('\n  "version"', raw)
+        # image_path is relative to the store directory, so put the image there
+        (pdir / "scene.png").write_bytes((self.dir / "scene.png").read_bytes())
+        rec2, p2 = store.load("a_rec")
+        self.assertEqual(rec2, sync_record(r, p))
+        self.assertEqual(p2.metadata["id"], "a_rec")
+        self.assertEqual(p2.result().group.n, len(DOTS))
+        rec3, p3 = store.load_path(pdir / "b_rec.json")
+        self.assertEqual(rec3, rec2)
+        self.assertEqual(p3.metadata["id"], "b_rec")
+
+
+if __name__ == "__main__":
+    unittest.main()

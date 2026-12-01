@@ -1,0 +1,99 @@
+"""Dataset records: one JSON file per shoot, with unit-bearing lengths."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+UNIT_TO_MM = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8, "yd": 914.4}
+
+_TOP_KEYS = ("version", "image_path", "target", "range", "setup", "notes", "pipeline")
+
+
+@dataclass
+class Quantity:
+    value: float
+    unit: str
+
+    def __post_init__(self):
+        if self.unit not in UNIT_TO_MM:
+            raise ValueError(
+                f"unknown unit {self.unit!r}; expected one of {', '.join(UNIT_TO_MM)}")
+
+    @property
+    def mm(self) -> float:
+        return float(self.value * UNIT_TO_MM[self.unit])
+
+    def to_json(self) -> dict:
+        return {"value": self.value, "unit": self.unit}
+
+    @classmethod
+    def from_json(cls, d, what: str = "quantity") -> "Quantity":
+        if not isinstance(d, dict) or set(d) != {"value", "unit"}:
+            raise ValueError(f"{what} must be an object with 'value' and 'unit'")
+        if isinstance(d["value"], bool) or not isinstance(d["value"], (int, float)):
+            raise ValueError(f"{what}.value must be a number")
+        return cls(d["value"], d["unit"])
+
+
+def _optional(d, what):
+    return None if d is None else Quantity.from_json(d, what)
+
+
+@dataclass
+class DatasetRecord:
+    image_path: str
+    target_width: Quantity
+    target_height: Quantity | None = None
+    range: Quantity | None = None
+    setup: dict = field(default_factory=dict)
+    notes: str = ""
+    pipeline: dict = field(default_factory=dict)
+    version: int = 1
+
+    @classmethod
+    def from_json(cls, d: dict) -> "DatasetRecord":
+        if not isinstance(d, dict):
+            raise ValueError("record must be a JSON object")
+        for k in d:
+            if k not in _TOP_KEYS:
+                raise ValueError(f"unknown top-level key {k!r} in record")
+        version = d.get("version", 1)
+        if version != 1:
+            raise ValueError(f"unsupported record version {version!r} (expected 1)")
+        if not isinstance(d.get("image_path"), str):
+            raise ValueError("record needs a string 'image_path'")
+        target = d.get("target")
+        if not isinstance(target, dict):
+            raise ValueError("record needs a 'target' object with 'width'")
+        for k in target:
+            if k not in ("width", "height"):
+                raise ValueError(f"unknown key {k!r} in 'target'")
+        if target.get("width") is None:
+            raise ValueError("target.width is required")
+        setup = d.get("setup") or {}
+        pipeline = d.get("pipeline") or {}
+        if not isinstance(setup, dict):
+            raise ValueError("'setup' must be an object")
+        if not isinstance(pipeline, dict):
+            raise ValueError("'pipeline' must be an object")
+        return cls(
+            image_path=d["image_path"],
+            target_width=Quantity.from_json(target["width"], "target.width"),
+            target_height=_optional(target.get("height"), "target.height"),
+            range=_optional(d.get("range"), "range"),
+            setup=setup, notes=d.get("notes") or "", pipeline=pipeline,
+            version=version)
+
+    def to_json(self) -> dict:
+        return {
+            "version": self.version,
+            "image_path": self.image_path,
+            "target": {
+                "width": self.target_width.to_json(),
+                "height": None if self.target_height is None
+                else self.target_height.to_json(),
+            },
+            "range": None if self.range is None else self.range.to_json(),
+            "setup": self.setup,
+            "notes": self.notes,
+            "pipeline": self.pipeline,
+        }
