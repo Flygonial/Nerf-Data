@@ -49,9 +49,11 @@ class ShotPlotApp(tk.Tk):
         self._section(side, "Image", top=0)
         row = ttk.Frame(side)
         row.pack(fill="x")
-        ttk.Button(row, text="Choose image…", command=self._choose_image).pack(
+        ttk.Button(row, text="Choose image…", command=self._choose_image,
+                   takefocus=False).pack(
             side="left", fill="x", expand=True)
-        ttk.Button(row, text="Save record…", command=self._save).pack(
+        ttk.Button(row, text="Save record…", command=self._save,
+                   takefocus=False).pack(
             side="left", fill="x", expand=True, padx=(6, 0))
         self.file_label = ttk.Label(side, text="No image loaded", style="Muted.TLabel")
         self.file_label.pack(anchor="w", pady=(4, 0))
@@ -68,7 +70,7 @@ class ShotPlotApp(tk.Tk):
                     self._build_slider(side, spec)
 
         self.run_button = ttk.Button(side, text="Run next", style="Accent.TButton",
-                                     command=self.run_next)
+                                     command=self.run_next, takefocus=False)
         self.run_button.pack(fill="x", pady=(16, 10))
         self._build_console(side)
 

@@ -3,6 +3,7 @@ Pipeline one step at a time (no GUI imports, so it is testable headless)."""
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -24,9 +25,16 @@ from shotplot.stages.shots import DefaultShotBuilder
 from shotplot.stages.source import FileImageSource
 
 
+# "1,000" or "1.000.000": a thousands separator, not a decimal point.
+_GROUPED = re.compile(r"\d{1,3}([,.]\d{3}){2,}|\d{1,3},\d{3}")
+
+
 def parse_length(text: str, what: str, required: bool = True) -> float | None:
     """Parse a user-typed positive length; a comma is accepted as the decimal point."""
-    text = text.strip().replace(",", ".")
+    text = text.strip()
+    if _GROUPED.fullmatch(text):
+        raise ValueError(f"{what}: write numbers without thousands separators")
+    text = text.replace(",", ".")
     if not text:
         if required:
             raise ValueError(f"{what} is required")

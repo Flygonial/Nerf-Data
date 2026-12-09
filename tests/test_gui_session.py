@@ -56,6 +56,12 @@ class TestParseLength(unittest.TestCase):
             self.assertEqual(str(cm.exception), msg)
         self.assertIsNone(parse_length("", "Range", required=False))
 
+    def test_thousands_separator_rejected(self):
+        for text in ("1,000", "12,500", "1.000.000"):
+            with self.assertRaises(ValueError, msg=text):
+                parse_length(text, "Target width")
+        self.assertEqual(parse_length("1,5", "Target width"), 1.5)
+
 
 class TestSession(SessionCase):
     def test_initial_instruction(self):

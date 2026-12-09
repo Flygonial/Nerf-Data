@@ -55,6 +55,24 @@ class TestApp(unittest.TestCase):
         self.app._on_undo_key(SimpleNamespace(widget=self.app.view))
         self.assertEqual(len(self.app.session.corners), 3)
 
+    def test_space_after_clicking_run_next_only_undoes(self):
+        self.load_with_corners()
+        self.app.session.set_target(400, 300, "mm")
+        self.app.deiconify()
+        self.app.geometry("+-3000+-3000")
+        self.app.update()
+        self.app.view.focus_force()
+        b = self.app.run_button
+        b.event_generate("<Enter>", x=5, y=5)
+        b.event_generate("<ButtonPress-1>", x=5, y=5)
+        b.event_generate("<ButtonRelease-1>", x=5, y=5)
+        self.app.update()
+        self.assertEqual(self.app.session.step_index, 0)
+        self.app.focus_get().event_generate("<KeyPress-space>")
+        self.app.update()
+        self.assertEqual(len(self.app.session.corners), 3)
+        self.assertNotIn("[2/5]", self.app.console_text())
+
     def test_bad_width_logs_error(self):
         self.app.width_entry.insert(0, "abc")
         self.app.height_entry.insert(0, "8.5")
