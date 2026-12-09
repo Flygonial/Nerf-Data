@@ -15,7 +15,8 @@ def _parser():
     p.add_argument("presets", nargs="+", metavar="PRESET.json")
     p.add_argument("--headless", metavar="OUT_DIR",
                    help="write PNG previews, CSV and report to OUT_DIR; no windows")
-    p.add_argument("--units", choices=["in", "mm"], default="in")
+    p.add_argument("--units", choices=["in", "mm"], default=None,
+                   help="report units (default: the record's report_units, else in)")
     p.add_argument("--compare", action="store_true",
                    help="print a comparison table of all datasets")
     return p
@@ -50,14 +51,14 @@ def _run(args):
             raise _RecordError(path, e) from e
     if args.compare:
         print()
-        print(ws.compare(units=args.units))
+        print(ws.compare(units=args.units or "in"))
 
 
 def _run_one(ws, path, args, out_dir):
     pipeline = ws.open(path)
     rid = pipeline.metadata["id"]
     result = pipeline.result()
-    report = result.report(args.units)
+    report = result.report(args.units or pipeline.report_units or "in")
     previews = result.previews
     if out_dir is None:
         for role, img in previews.items():

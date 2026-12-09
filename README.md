@@ -24,7 +24,7 @@ To make a new record, copy a file in `presets/`, then edit the image path, the t
 
     python -m shotplot.gui [IMAGE]
 
-One window: choose the annotated photo, click the 4 corners of the target (Space or Ctrl+Z undoes the last one), enter the target width and height (and optionally the range), then press **Run next** to step through straightening, colour detection, dot finding, hit counting and the results. Each step's output appears in the console under the button. The sliders tune the dot colour and minimum dot size and re-run the current step as you drag. **Save record…** writes a dataset record JSON that `python -m shotplot` can re-run.
+One window: choose the annotated photo, click the 4 corners of the target (Space or Ctrl+Z undoes the last one), enter the target width and height (and optionally the range), then press **Run next** to step through straightening, colour detection, dot finding, hit counting and the results. Each step's output appears in the console under the button. The sliders tune the dot colour and minimum dot size and re-run the current step as you drag. **Show results in inches** (on by default) adds inch values to the report even when the target size is entered in mm. **Save record…** writes a dataset record JSON that `python -m shotplot` can re-run.
 
 ## New sheet of paper
 
@@ -63,6 +63,7 @@ A record for a photo of a fresh 11 × 8.5 in sheet, rectified with a full homogr
 - On a high-contrast background (white sheet on a dark surface), `"corners": {"strategy": "ContourCorners", "params": {}}` finds the sheet automatically instead.
 - Roles you leave out get defaults: `segment` = `HSVColorSegmenter` (blue darts), `blobs` = `ContourBlobExtractor`, `count` = `ArithmeticSeriesCounter` (the legacy arithmetic counter), `shots` = `DefaultShotBuilder`. `corners` and `rectify` are required.
 - `setup` is free-form, except that the keys `id`, `notes` and `image` are reserved.
+- Optional `"report_units": "in"` or `"mm"` sets the units the report is printed in, whatever unit the target size uses. `--units` on the command line overrides it; without either, reports are in inches. The GUI's **Show results in inches** checkbox writes this field when you save. Records without it load exactly as before.
 
 Run the tests from the repository root:
 

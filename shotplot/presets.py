@@ -98,6 +98,7 @@ def build_pipeline(record: DatasetRecord, base_dir: Path,
         metadata["id"] = record_id
     pipeline = Pipeline(stages, target, metadata)
     pipeline.source_dir = Path(base_dir)
+    pipeline.report_units = record.report_units
     return pipeline
 
 
@@ -118,6 +119,7 @@ def sync_record(record: DatasetRecord, pipeline: Pipeline) -> DatasetRecord:
         target_height=_from_mm(t.value("height_mm"), record.target_height),
         range=_from_mm(t.value("range_mm"), record.range),
         setup=copy.deepcopy(record.setup),
+        report_units=pipeline.report_units,
         pipeline={role: pipeline.stage(role).to_json() for role in ROLES[1:]})
 
 

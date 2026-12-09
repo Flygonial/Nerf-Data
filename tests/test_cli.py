@@ -55,6 +55,18 @@ class CliTests(unittest.TestCase):
             self.assertEqual(len(lines), 16)
             self.assertTrue((out / f"{stem}_shots.png").exists())
 
+    def test_record_report_units_used_unless_flag_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write_record(tmp, "rec", "T19")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["report_units"] = "mm"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            r = run_cli(path, "--headless", Path(tmp) / "out")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn(" in)", r.stdout)
+            r = run_cli(path, "--headless", Path(tmp) / "out", "--units", "in")
+            self.assertIn(" in)", r.stdout)
+
     def test_bad_preset_exit_2(self):
         r = run_cli("no_such_file.json")
         self.assertEqual(r.returncode, 2)

@@ -98,6 +98,12 @@ class ShotPlotApp(tk.Tk):
             w.grid(row=1, column=col, sticky="w", padx=(0, 6))
         self.range_entry.grid(row=3, column=0, sticky="w", padx=(0, 6))
         self.range_unit_box.grid(row=3, column=1, sticky="w")
+        self.inches_var = tk.BooleanVar(value=self.session.report_units == "in")
+        self.inches_check = ttk.Checkbutton(
+            grid, text="Show results in inches", variable=self.inches_var,
+            takefocus=False, command=lambda: self.session.set_report_units(
+                "in" if self.inches_var.get() else "mm"))
+        self.inches_check.grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
         for entry in (self.width_entry, self.height_entry, self.range_entry):
             entry.bind("<Return>", lambda e: self._commit_target())
             entry.bind("<FocusOut>", lambda e: self._commit_target(quiet=True))

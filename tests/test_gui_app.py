@@ -73,6 +73,14 @@ class TestApp(unittest.TestCase):
         self.assertEqual(len(self.app.session.corners), 3)
         self.assertNotIn("[2/5]", self.app.console_text())
 
+    def test_inches_checkbox_toggles_report_units(self):
+        self.assertEqual(self.app.inches_check.cget("text"), "Show results in inches")
+        self.assertTrue(self.app.inches_var.get())
+        self.app.inches_check.invoke()
+        self.assertEqual(self.app.session.report_units, "mm")
+        self.app.inches_check.invoke()
+        self.assertEqual(self.app.session.report_units, "in")
+
     def test_bad_width_logs_error(self):
         self.app.width_entry.insert(0, "abc")
         self.app.height_entry.insert(0, "8.5")

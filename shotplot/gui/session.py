@@ -66,6 +66,7 @@ class GuiSession:
         self.pipeline: Pipeline | None = None
         self._step_preview: np.ndarray | None = None
         self._target: tuple | None = None  # (width, height, unit, range, range_unit)
+        self.report_units = "in"  # hobby standard, independent of the target's unit
         defaults = {"segment": HSVColorSegmenter(), "blobs": ContourBlobExtractor()}
         self._sliders = {s.key: s.get(defaults[s.role]) for s in SLIDERS}
 
@@ -146,6 +147,16 @@ class GuiSession:
         return {"width_mm": width * UNIT_TO_MM[unit], "height_mm": height * UNIT_TO_MM[unit],
                 "range_mm": None if rng is None else rng * UNIT_TO_MM[rng_unit]}
 
+    def set_report_units(self, units: str) -> None:
+        """Units for the results report; re-prints the report if results are shown."""
+        if units not in UNIT_TO_MM:
+            raise ValueError(f"unknown unit {units!r}")
+        self.report_units = units
+        if self.pipeline is not None:
+            self.pipeline.report_units = units
+            if self.finished:
+                self._run_step(self.step_index, announce=False)
+
     def slider_value(self, key: str) -> float:
         return self._sliders[key]
 
@@ -170,8 +181,10 @@ class GuiSession:
         by_role = {s.role: s for s in stages}
         for spec in SLIDERS:
             spec.set(by_role[spec.role], self._sliders[spec.key])
-        return Pipeline(stages, TargetSpec(**self._target_mm()),
-                        metadata={"id": self.image_path.stem})
+        pipeline = Pipeline(stages, TargetSpec(**self._target_mm()),
+                            metadata={"id": self.image_path.stem})
+        pipeline.report_units = self.report_units
+        return pipeline
 
     def _run_step(self, i: int, announce: bool) -> np.ndarray | None:
         step = STEPS[i]
@@ -188,8 +201,7 @@ class GuiSession:
         for line in lines:
             self._log(line, "info")
         if result is not None:
-            units = "in" if self._target[2] == "in" else "mm"
-            self._log(result.report(units), "result")
+            self._log(result.report(self.report_units), "result")
         self._step_preview = preview
         return preview
 

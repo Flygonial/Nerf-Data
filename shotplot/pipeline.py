@@ -114,6 +114,8 @@ class Pipeline:
         # Directory a record's relative image_path is resolved against (set by
         # presets.build_pipeline; used to re-base the path when saving elsewhere).
         self.source_dir = None
+        # Preferred report units from the record (None = caller's default).
+        self.report_units: str | None = None
         self.registry = registry
         self.ctx = Context()
         self._ran: set[str] = set()

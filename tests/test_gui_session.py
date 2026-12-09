@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,6 +165,37 @@ class TestSession(SessionCase):
         self.s.save_record(out / "rec.json")
         _, pipeline = PresetStore(out).load_path(out / "rec.json")
         self.assertEqual(pipeline.result().group.n, 4)
+
+    def results(self):
+        return [t for t, lvl in self.logs if lvl == "result"]
+
+    def test_report_defaults_to_inches_with_mm_target(self):
+        self.ready()
+        self.advance(5)
+        self.assertEqual(self.s.report_units, "in")
+        self.assertIn(" in)", self.results()[-1])
+
+    def test_switching_to_mm_relogs_report(self):
+        self.ready()
+        self.advance(5)
+        self.s.set_report_units("mm")
+        self.assertEqual(len(self.results()), 2)
+        self.assertNotIn(" in)", self.results()[-1])
+
+    def test_switching_units_before_results_logs_nothing(self):
+        self.ready()
+        self.advance(1)
+        n = len(self.logs)
+        self.s.set_report_units("mm")
+        self.assertEqual(len(self.logs), n)
+
+    def test_save_record_writes_report_units(self):
+        self.ready()
+        self.advance(5)
+        self.s.set_report_units("mm")
+        out = Path(self._tmp.name) / "rec.json"
+        self.s.save_record(out)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["report_units"], "mm")
 
     def test_save_before_run_raises(self):
         self.ready()

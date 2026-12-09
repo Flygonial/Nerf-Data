@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 
 UNIT_TO_MM = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8, "yd": 914.4}
 
-_TOP_KEYS = ("version", "image_path", "target", "range", "setup", "notes", "pipeline")
+_TOP_KEYS = ("version", "image_path", "target", "range", "setup", "notes", "pipeline",
+             "report_units")
 _RESERVED_SETUP = ("id", "notes", "image")  # filled in by the loader
 
 
@@ -61,6 +62,7 @@ class DatasetRecord:
     notes: str = ""
     pipeline: dict = field(default_factory=dict)
     version: int = 1
+    report_units: str | None = None  # optional; omitted from JSON when unset
 
     @classmethod
     def from_json(cls, d: dict) -> "DatasetRecord":
@@ -91,16 +93,21 @@ class DatasetRecord:
                 raise ValueError(f"setup key {k!r} is reserved")
         if not isinstance(pipeline, dict):
             raise ValueError("'pipeline' must be an object")
+        report_units = d.get("report_units")
+        if report_units is not None and (not isinstance(report_units, str)
+                                         or report_units not in UNIT_TO_MM):
+            raise ValueError(f"report_units must be one of {', '.join(UNIT_TO_MM)}, "
+                             f"got {report_units!r}")
         return cls(
             image_path=d["image_path"],
             target_width=_positive(target["width"], "target.width"),
             target_height=_optional(target.get("height"), "target.height"),
             range=_optional(d.get("range"), "range"),
             setup=setup, notes=d.get("notes") or "", pipeline=pipeline,
-            version=version)
+            version=version, report_units=report_units)
 
     def to_json(self) -> dict:
-        return {
+        d = {
             "version": self.version,
             "image_path": self.image_path,
             "target": {
@@ -113,3 +120,6 @@ class DatasetRecord:
             "notes": self.notes,
             "pipeline": self.pipeline,
         }
+        if self.report_units is not None:
+            d["report_units"] = self.report_units
+        return d

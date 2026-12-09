@@ -106,6 +106,23 @@ class TestRecord(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, repr(key)):
                     DatasetRecord.from_json(base_json(setup={key: "x"}))
 
+    def test_report_units_roundtrip(self):
+        d = base_json(report_units="mm")
+        r = DatasetRecord.from_json(d)
+        self.assertEqual(r.report_units, "mm")
+        self.assertEqual(r.to_json(), d)
+
+    def test_report_units_absent_is_not_written(self):
+        r = DatasetRecord.from_json(base_json())
+        self.assertIsNone(r.report_units)
+        self.assertNotIn("report_units", r.to_json())
+
+    def test_bad_report_units_rejected(self):
+        for bad in ("furlong", 3):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "report_units"):
+                    DatasetRecord.from_json(base_json(report_units=bad))
+
     def test_setup_free_form_kept(self):
         d = base_json(setup={"a": {"b": {"c": [1, {"d": None}]}}})
         r = DatasetRecord.from_json(d)
@@ -138,6 +155,13 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(p.metadata["image"], "scene.png")
         self.assertEqual(p.metadata["blaster"], "T19")
         self.assertEqual(p.target.value("range_mm"), 10668.0)
+
+    def test_report_units_reach_pipeline_and_sync_back(self):
+        p = build_pipeline(self.record(report_units="mm"), self.dir)
+        self.assertEqual(p.report_units, "mm")
+        p.report_units = "in"
+        self.assertEqual(sync_record(self.record(report_units="mm"), p).report_units, "in")
+        self.assertIsNone(build_pipeline(self.record(), self.dir).report_units)
 
     def test_defaults_for_optional_roles(self):
         pj = legacy_pipeline_json(self.corners)
