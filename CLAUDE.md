@@ -30,6 +30,10 @@ Multiple records at once, with a comparison table:
 
 Other flags: `--units in|mm` (report units, default `in`).
 
+Interactive GUI (tkinter, single window; optional image to preload):
+
+    python -m shotplot.gui [IMAGE]
+
 Run the full test suite from the repo root:
 
     python -m unittest discover -s tests -t . -v
@@ -37,7 +41,7 @@ Run the full test suite from the repo root:
 Run a single test module/case:
 
     python -m unittest tests.test_regression -v
-    python -m unittest tests.test_pipeline.PipelineTest.test_dirty_propagation -v
+    python -m unittest tests.test_pipeline.TestPipeline.test_run_until -v
 
 Regenerate the frozen regression baselines under `tests/baselines/` (only when the legacy math is intentionally changing):
 
@@ -60,6 +64,8 @@ Regenerate the frozen regression baselines under `tests/baselines/` (only when t
 **Workspace** (`workspace.py`): holds several open `Pipeline`s and produces the `--compare` table across datasets/setups.
 
 **Geometry/viz**: `geometry.py` has pure helpers (point ordering, homography math) shared across stages; `viz.py` has preview-drawing helpers (each stage's `preview(ctx)` returns a debug image — edge map, warped image, mask with blob ids, final overlay with centroid/ES/CEP/R95).
+
+**GUI** (`shotplot/gui/`, plan in `docs/superpowers/plans/2026-12-08-shotplot-gui.md`): `session.py` (`GuiSession`) is the Tk-free controller — it holds image, corners, target size and slider values, builds a `Pipeline` (ManualCorners → HomographyRectifier → HSVColorSegmenter → ContourBlobExtractor → RoundedAreaCounter → DefaultShotBuilder) and advances one role per `run_next()`, logging to a callback instead of raising. `steps.py` holds the step order, instruction copy and console summaries; `controls.py` maps sliders onto stage parameters (hue min > max writes two wrapped HSV ranges). `app.py`/`image_view.py`/`theme.py` are the only tkinter modules — keep logic out of them so it stays testable headless. Images reach Tk as PNG bytes via `cv.imencode` (no Pillow).
 
 ## Invariants to preserve
 
