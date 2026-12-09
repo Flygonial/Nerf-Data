@@ -1,0 +1,69 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+Tools for measuring Nerf blaster grouping ("accuracy") from photos of a target. You film a string of shots, hand-mark each impact with a coloured dot in a video editor, export the frame, then run the analysis here. Results are used to **compare setups** (blasters, barrels, bores, muzzle devices, darts) against each other — point of aim doesn't matter, only shot dispersion.
+
+The repo root is also a working data folder: it's full of source photos/videos, CSVs and one-off scripts (`ImageProcessor.py`, `ShotPlotQuantifier.py`, `gpt_prototype_*.py`, `coldplate.m`, the `.ipynb`, media files, etc.) that are **not** part of the `shotplot` package and are not imported by it. Treat them as reference/data, not code to refactor, unless asked.
+
+The current, maintained tool is the `shotplot/` package. The original monolithic script `cv_nerf_accuracy_finder.py` (plus `ImageProcessor.py`) is kept untouched in the repo as the reference implementation that `shotplot`'s legacy strategies must numerically reproduce — nothing in `shotplot` imports it.
+
+## Commands
+
+Install dependencies (only two, by design — see Constraints below):
+
+    pip install opencv-python numpy
+
+Run an analysis (opens a preview window per pipeline stage; press a key to advance):
+
+    python -m shotplot presets/t19_accufake_nitrofoam_fl_35ft_14bore.json
+
+Headless (writes `<id>_<role>.png` previews, `<id>_shots.csv`, `<id>_report.txt` to a dir instead of opening windows):
+
+    python -m shotplot presets/t19_accufake_nitrofoam_fl_35ft_14bore.json --headless out
+
+Multiple records at once, with a comparison table:
+
+    python -m shotplot presets/*.json --compare
+
+Other flags: `--units in|mm` (report units, default `in`).
+
+Run the full test suite from the repo root:
+
+    python -m unittest discover -s tests -t . -v
+
+Run a single test module/case:
+
+    python -m unittest tests.test_regression -v
+    python -m unittest tests.test_pipeline.PipelineTest.test_dirty_propagation -v
+
+Regenerate the frozen regression baselines under `tests/baselines/` (only when the legacy math is intentionally changing):
+
+    python tests/baselines/make_baselines.py
+
+## Architecture
+
+`shotplot` is a Strategy-pattern pipeline with observable parameters (see `docs/superpowers/specs/2026-11-30-oop-refactor-design.md` for the full design rationale and `docs/superpowers/specs/2026-11-30-oop-refactor-proposals.md` for alternatives considered).
+
+**Pipeline roles, in order** (`shotplot/stages/base.py: ROLES`): `source → corners → rectify → segment → blobs → count → shots`. Each role is an abstract base class (`ImageSource`, `CornerProvider`, `Rectifier`, `HitSegmenter`, `BlobExtractor`, `HitCounter`, `ShotBuilder`) declaring `REQUIRES`/`PROVIDES` context keys; concrete strategies live in `shotplot/stages/*.py` (e.g. `ManualCorners`/`ContourCorners`, `HomographyRectifier`/`LegacyEdgeLengthRectifier`, `ArithmeticSeriesCounter`/`RoundedAreaCounter`/`ManualOverrideCounter`).
+
+**Data flow**: `Pipeline` (`pipeline.py`) runs each enabled stage in role order, passing a `Context` (`context.py`) — a simple keyed blackboard (`get`/`set`/`has`/`drop`, tracks which stage produced each key). Each stage reads its `REQUIRES` keys and writes its `PROVIDES` keys; stages never mutate context values in place.
+
+**Dirty tracking / incremental recompute**: every `Stage` owns a `ParameterSet` (`parameters.py`) of self-describing `Parameter` objects (range, step, units, description). `Parameter.set()` validates, clamps, and notifies subscribers. `Pipeline` subscribes to every stage's parameters and to `Stage.enabled`; any change marks that stage's role as the dirty point, and `run()`/`result()` only recomputes from there onward — this is what will let a future GUI re-run just the affected stages instead of the whole pipeline. `replace_stage(role, impl)` does the same for swapping strategies at runtime.
+
+**Datasets**: one JSON "record" per shoot lives in `presets/`, loaded/saved by `presets.py` (`PresetStore`) into `dataset.py`'s `DatasetRecord`/`TargetSpec`/`Quantity` types. A record has a `version`, `image_path` (resolved relative to the record file, not cwd), `target` (`{width, height}`, each `{value, unit}`, units `mm|cm|m|in|ft|yd`), `range`, free-form `setup`/`notes`, and a `pipeline` map of `{role: {strategy, params}}`. Roles left out of `pipeline` get the defaults listed in `README.md`; `corners` and `rectify` are required. Unknown top-level or parameter keys are load-time errors (catches typos); unknown keys inside `setup` pass through as-is.
+
+**Metrics**: `metrics/base.py` defines `Metric`/`MetricValue`/`MetricRegistry`; the 14 built-in dispersion metrics (σx, σy, radial σ, mean radius, CEP, R95, covariance ellipse, legacy equivalents, range-aware milliradian variants, etc.) are in `metrics/builtin.py`. Metrics needing more shots than are present return `None` → printed as "n/a". Legacy metrics intentionally use population stats (ddof=0) to match the old script; new metrics use sample stats (ddof=1).
+
+**Workspace** (`workspace.py`): holds several open `Pipeline`s and produces the `--compare` table across datasets/setups.
+
+**Geometry/viz**: `geometry.py` has pure helpers (point ordering, homography math) shared across stages; `viz.py` has preview-drawing helpers (each stage's `preview(ctx)` returns a debug image — edge map, warped image, mask with blob ids, final overlay with centroid/ES/CEP/R95).
+
+## Invariants to preserve
+
+- **No new third-party dependencies.** OpenCv + NumPy only — this is a stated anti-goal, not an oversight. Don't reach for `skimage`, `imutils`, `sklearn`, `matplotlib`, or `pytest`.
+- **Legacy strategies must reproduce the old script's numbers exactly** (to ±0.01 mm / the old script's 2-decimal printing). `tests/test_regression.py` + `tests/baselines/*.json` enforce this — a legacy-path regression is a bug, not an acceptable drift.
+- `cv_nerf_accuracy_finder.py`, `ImageProcessor.py`, `ShotPlotQuantifier.py`, `nerf_cv_acc_plot_mapper.py` are frozen reference code — don't edit or import them from `shotplot`.
+- Blob ids follow a `(y, x)` sort of centroids, so `ManualOverrideCounter` overrides can silently renumber if an upstream change (e.g. a colour-range tweak) changes which blobs exist; an override id matching no blob is a warning, not an error.
