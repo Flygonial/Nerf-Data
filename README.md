@@ -1,6 +1,8 @@
 # Nerf Data
 
-Tools for measuring blaster accuracy from photos of a target. The `shotplot/` package does the analysis; the original script `cv_nerf_accuracy_finder.py` remains in the repo for reference.
+Tools for measuring blaster accuracy from photos of a target. The `shotplot/` package does the analysis.
+
+The repository holds the code, the dataset records in `presets/` and one sample photo (`39.5DBHC BCAR 50ft.jpg`). The other shoot photos and the original scripts are kept offline, so the presets other than `dbhc_bcar_dzmax_50ft.json` need their photo placed next to the repo root before they run, and their regression tests are skipped without it.
 
 ## Running shotplot
 

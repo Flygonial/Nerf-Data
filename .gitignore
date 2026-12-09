@@ -1,0 +1,34 @@
+# Photos, videos and other local data stay on this machine, not on GitHub.
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+*.png
+*.PNG
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.zip
+*.pdf
+*.xlsx
+*.m
+!/39.5DBHC BCAR 50ft.jpg
+
+# Old reference scripts and notebooks (kept locally; regression baselines use them).
+/cv_nerf_accuracy_finder.py
+/ImageProcessor.py
+/ShotPlotQuantifier.py
+/nerf_cv_acc_plot_mapper.py
+/gpt_prototype_*.py
+*.ipynb
+.ipynb_checkpoints/
+
+# Build and tool output
+__pycache__/
+*.pyc
+.superpowers/

@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Tools for measuring Nerf blaster grouping ("accuracy") from photos of a target. You film a string of shots, hand-mark each impact with a coloured dot in a video editor, export the frame, then run the analysis here. Results are used to **compare setups** (blasters, barrels, bores, muzzle devices, darts) against each other — point of aim doesn't matter, only shot dispersion.
 
-The repo root is also a working data folder: it's full of source photos/videos, CSVs and one-off scripts (`ImageProcessor.py`, `ShotPlotQuantifier.py`, `gpt_prototype_*.py`, `coldplate.m`, the `.ipynb`, media files, etc.) that are **not** part of the `shotplot` package and are not imported by it. Treat them as reference/data, not code to refactor, unless asked.
+The repo root is also a working data folder: it's full of source photos/videos, CSVs and one-off scripts (`ImageProcessor.py`, `ShotPlotQuantifier.py`, `gpt_prototype_*.py`, `coldplate.m`, the `.ipynb`, media files, etc.) that are **not** part of the `shotplot` package and are not imported by it. Treat them as reference/data, not code to refactor, unless asked. They are **not tracked in git** (`.gitignore`): only `39.5DBHC BCAR 50ft.jpg` is published as a sample image. Never `git add` photos, videos or the old scripts, and never delete them locally — they exist only on this machine.
 
-The current, maintained tool is the `shotplot/` package. The original monolithic script `cv_nerf_accuracy_finder.py` (plus `ImageProcessor.py`) is kept untouched in the repo as the reference implementation that `shotplot`'s legacy strategies must numerically reproduce — nothing in `shotplot` imports it.
+The current, maintained tool is the `shotplot/` package. The original monolithic script `cv_nerf_accuracy_finder.py` (plus `ImageProcessor.py`) is kept untouched locally (untracked) as the reference implementation that `shotplot`'s legacy strategies must numerically reproduce — nothing in `shotplot` imports it. `tests/baselines/make_baselines.py` needs it and the six preset photos; `tests/test_regression.py` skips any preset whose photo is missing, so a fresh clone runs only the BCAR DZ Max regression.
 
 ## Commands
 
