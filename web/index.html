@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shotplot</title>
+<meta name="description" content="Measure blaster shot groups from a photo of the target. Runs entirely in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>shotplot</h1>
+  <span class="tagline">Shot-group analysis · runs entirely in your browser</span>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <section>
+      <h2>Image</h2>
+      <label class="file-button">
+        <input type="file" id="file" accept="image/*">
+        <span>Choose image…</span>
+      </label>
+      <div id="file-name" class="muted">No image loaded</div>
+      <div class="button-row">
+        <button type="button" id="save" data-needs-engine disabled>Save record</button>
+        <button type="button" id="csv" data-needs-engine disabled>Download CSV</button>
+        <button type="button" id="overlay" data-needs-engine disabled>Download overlay</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Target</h2>
+      <div class="grid">
+        <label for="width">Width</label>
+        <input id="width" inputmode="decimal" autocomplete="off" data-needs-engine disabled>
+        <select id="unit" aria-label="Target size unit" data-needs-engine disabled>
+          <option>in</option><option>mm</option><option>cm</option>
+        </select>
+        <label for="height">Height</label>
+        <input id="height" inputmode="decimal" autocomplete="off" data-needs-engine disabled>
+        <span></span>
+        <label for="range">Range <span class="muted">(optional)</span></label>
+        <input id="range" inputmode="decimal" autocomplete="off" data-needs-engine disabled>
+        <select id="range-unit" aria-label="Range unit" data-needs-engine disabled>
+          <option>ft</option><option>m</option><option>yd</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" id="inches" checked data-needs-engine disabled> Show results in inches</label>
+    </section>
+
+    <div id="sliders"></div>
+
+    <div class="button-row run-row">
+      <button type="button" id="undo" data-needs-engine disabled>Undo corner</button>
+      <button type="button" id="run" class="accent" data-needs-engine disabled>Run next</button>
+    </div>
+
+    <pre id="console" aria-live="polite"></pre>
+  </aside>
+
+  <main class="stage">
+    <canvas id="view" aria-label="Target image. Click the 4 corners of the target."></canvas>
+    <div id="loading" class="loading">Loading the analysis engine… (the first visit downloads about 20 MB)</div>
+  </main>
+</div>
+
+<div id="instruction" class="instruction">Upload the annotated shot-plot image to begin.</div>
+
+<footer>
+  Your photo never leaves your computer: everything runs in this browser tab.
+  · <a href="https://github.com/Flygonial/Nerf-Data">Source on GitHub</a>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

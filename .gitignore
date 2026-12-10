@@ -32,3 +32,6 @@
 __pycache__/
 *.pyc
 .superpowers/
+
+# Web build output
+/_site/
