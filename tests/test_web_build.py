@@ -1,0 +1,77 @@
+import importlib.util
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("web_build", ROOT / "web" / "build.py")
+web_build = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(web_build)
+
+TK_MODULES = ("shotplot/gui/app.py", "shotplot/gui/image_view.py",
+              "shotplot/gui/theme.py", "shotplot/gui/__main__.py")
+
+
+class TestBuild(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.site = web_build.build(Path(cls._tmp.name) / "site")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def zip_names(self):
+        with zipfile.ZipFile(self.site / "shotplot.zip") as zf:
+            return zf.namelist()
+
+    def test_site_files_present(self):
+        for name in ("index.html", "app.js", "style.css", ".nojekyll", "shotplot.zip"):
+            self.assertTrue((self.site / name).is_file(), name)
+
+    def test_zip_has_core_not_tk(self):
+        names = self.zip_names()
+        self.assertIn("shotplot/gui/session.py", names)
+        self.assertIn("shotplot/pipeline.py", names)
+        for tk_mod in TK_MODULES:
+            self.assertNotIn(tk_mod, names)
+        self.assertFalse(any("__pycache__" in n for n in names))
+        self.assertTrue(all(n.startswith("shotplot/") and n.endswith(".py") for n in names))
+
+    def test_zip_imports_without_tkinter(self):
+        modules = [n[:-3].replace("/", ".").removesuffix(".__init__") for n in self.zip_names()]
+        code = (
+            "import importlib, sys\n"
+            "sys.modules['tkinter'] = None\n"
+            f"sys.path.insert(0, {str(self.site / 'shotplot.zip')!r})\n"
+            f"for m in {modules!r}:\n"
+            "    importlib.import_module(m)\n"
+        )
+        proc = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_index_pins_pyodide(self):
+        html = (self.site / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f"cdn.jsdelivr.net/pyodide/v{web_build.PYODIDE_VERSION}/full/pyodide.js", html)
+        self.assertNotRegex(html, r"pyodide/(latest|dev)/")
+
+    def test_app_js_uses_same_pyodide_version(self):
+        js = (self.site / "app.js").read_text(encoding="utf-8")
+        self.assertIn(f"pyodide/v{web_build.PYODIDE_VERSION}/full/", js)
+
+    def test_rebuild_removes_stale_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            out.mkdir()
+            (out / "junk.txt").write_text("x")
+            web_build.build(out)
+            self.assertFalse((out / "junk.txt").exists())
+            self.assertTrue((out / "index.html").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
