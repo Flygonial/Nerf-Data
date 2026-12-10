@@ -34,6 +34,11 @@ Interactive GUI (tkinter, single window; optional image to preload):
 
     python -m shotplot.gui [IMAGE]
 
+Web version (static site under `_site/`, gitignored; serve and open http://localhost:8000/):
+
+    python web/build.py
+    python -m http.server 8000 -d _site
+
 Run the full test suite from the repo root:
 
     python -m unittest discover -s tests -t . -v
@@ -66,6 +71,8 @@ Regenerate the frozen regression baselines under `tests/baselines/` (only when t
 **Geometry/viz**: `geometry.py` has pure helpers (point ordering, homography math) shared across stages; `viz.py` has preview-drawing helpers (each stage's `preview(ctx)` returns a debug image — edge map, warped image, mask with blob ids, final overlay with centroid/ES/CEP/R95).
 
 **GUI** (`shotplot/gui/`, plan in `docs/superpowers/plans/2026-12-08-shotplot-gui.md`): `session.py` (`GuiSession`) is the Tk-free controller — it holds image, corners, target size and slider values, builds a `Pipeline` (ManualCorners → HomographyRectifier → HSVColorSegmenter → ContourBlobExtractor → RoundedAreaCounter → DefaultShotBuilder) and advances one role per `run_next()`, logging to a callback instead of raising. `steps.py` holds the step order, instruction copy and console summaries; `controls.py` maps sliders onto stage parameters (hue min > max writes two wrapped HSV ranges). `app.py`/`image_view.py`/`theme.py` are the only tkinter modules — keep logic out of them so it stays testable headless. Images reach Tk as PNG bytes via `cv.imencode` (no Pillow).
+
+**Web version** (`web/`, `shotplot/gui/bridge.py`, plan in `docs/superpowers/plans/2026-12-09-shotplot-web.md`): a static page that runs `shotplot` in the browser under Pyodide and is deployed to GitHub Pages by `.github/workflows/pages.yml` (tests on every PR with NumPy 2, deploy on push to `main`). `web/build.py` copies the page and zips every `shotplot` module except the four tkinter ones into `_site/shotplot.zip`; that zip must stay importable without tkinter (`tests/test_web_build.py` checks it). `WebBridge` wraps `GuiSession`, returns JSON strings, downsizes photos over 4096 px (scaling corners back in saved records) and builds the downloads. `web/app.js` is view code only: keep logic in `bridge.py`, where it's tested headless. Pyodide is pinned (`PYODIDE_VERSION` in `web/build.py`, plus the URLs in `web/index.html` and `web/app.js`); bump all three together. Pyodide is a browser runtime the visitor downloads, not a `pip` dependency, so the OpenCV + NumPy rule below still holds for the package. Browser Python is 3.14 with NumPy 2, so `shotplot` must work on NumPy 1.26 and 2.x.
 
 ## Invariants to preserve
 

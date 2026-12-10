@@ -28,6 +28,19 @@ To make a new record, copy a file in `presets/`, then edit the image path, the t
 
 One window: choose the annotated photo, click the 4 corners of the target (Space or Ctrl+Z undoes the last one), enter the target width and height (and optionally the range), then press **Run next** to step through straightening, colour detection, dot finding, hit counting and the results. Each step's output appears in the console under the button. The sliders tune the dot colour and minimum dot size and re-run the current step as you drag. **Show results in inches** (on by default) adds inch values to the report even when the target size is entered in mm. **Save record…** writes a dataset record JSON that `python -m shotplot` can re-run.
 
+## Web version
+
+**https://flygonial.github.io/Nerf-Data/** is the same GUI in the browser, with nothing to install. It runs the shotplot Python code inside the browser tab (via [Pyodide](https://pyodide.org)), so your photo never leaves your computer and there is no account or server. The first visit downloads the engine (about 20 MB); later visits load it from the browser's cache. On a phone, tap the corners and use **Undo corner**. **Save record** downloads a record JSON that names your photo: put it next to the photo and run `python -m shotplot <record>.json`. **Download CSV** and **Download overlay** save the shot positions and the results image.
+
+To try it locally:
+
+    python web/build.py
+    python -m http.server 8000 -d _site
+
+then open http://localhost:8000/.
+
+Publishing (repo owner, once): **Settings → Pages → Build and deployment → Source: GitHub Actions**. After that, every push to `main` runs the tests and redeploys the site (`.github/workflows/pages.yml`).
+
 ## New sheet of paper
 
 A record for a photo of a fresh 11 × 8.5 in sheet, rectified with a full homography:
