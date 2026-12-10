@@ -1,8 +1,8 @@
 # Nerf Data
 
-Tools for measuring blaster accuracy from photos of a target. The `shotplot/` package does the analysis.
+GUI tools to help measure blaster accuracy from a shot plot. Quantifies plot size, average spread, standard deviation radius, 95% CEP. The `shotplot/` package does the analysis, presets is where data is saved out to, tests contains some AI generated unit tests. Docs is mostly the "superpowers" skill collection that was used to guide Claude development of the refactor and GUI features. A lot of the underlying image processing pipeline, color detection algorithm, and outlier filtering mechanism was written back in the GPT-4 days. Homography, and a few other improvements in data analysis were more Opus 5.5 than myself.
 
-The repository holds the code, the dataset records in `presets/` and one sample photo (`39.5DBHC BCAR 50ft.jpg`). The other shoot photos and the original scripts are kept offline, so the presets other than `dbhc_bcar_dzmax_50ft.json` need their photo placed next to the repo root before they run, and their regression tests are skipped without it.
+Though the need to annotate a shot plot yourself is still a significant time investment, AI coding tools have made it trivial to create the app I wanted back in 2023. The goal of having automated image processing to quantify shot plot data with respect to a known target size was meant to be accessible. Measuring the hit points yourself and manually churning out an analysis takes way too long, and specialized targets both cost a lot and don't really exist in this form yet. This is one step closer, a distributable executable and hosting a website are possible next steps.
 
 ## Running shotplot
 
@@ -12,11 +12,11 @@ Install the two dependencies:
 
 Analyse one or more dataset records (a window opens per stage preview; press a key to advance):
 
-    python -m shotplot presets/t19_accufake_nitrofoam_fl_35ft_14bore.json
+    python -m shotplot presets/dbhc_bcar_dzmax_50ft.json
 
 Write results to files instead of opening windows (PNG previews, `<id>_shots.csv`, `<id>_report.txt`):
 
-    python -m shotplot presets/t19_accufake_nitrofoam_fl_35ft_14bore.json --headless out
+    python -m shotplot presets/dbhc_bcar_dzmax_50ft.json --headless out
 
 Useful options: `--units in|mm` (report units) and `--compare` (table of all given datasets).
 
@@ -41,7 +41,7 @@ then open http://localhost:8000/.
 
 Publishing (repo owner, once): **Settings → Pages → Build and deployment → Source: GitHub Actions**. After that, every push to `main` runs the tests and redeploys the site (`.github/workflows/pages.yml`).
 
-## New sheet of paper
+## Example .json for letter-sized paper:
 
 A record for a photo of a fresh 11 × 8.5 in sheet, rectified with a full homography:
 
@@ -73,7 +73,7 @@ A record for a photo of a fresh 11 × 8.5 in sheet, rectified with a full homogr
 
 - `image_path` is resolved relative to the record file, not the current directory.
 - Lengths are `{"value": ..., "unit": ...}` with unit one of `mm`, `cm`, `m`, `in`, `ft`, `yd`. Width, height and range must be greater than 0. `width` is the side running left to right in the photo.
-- `HomographyRectifier` needs the target height. `LegacyEdgeLengthRectifier` (the old script's warp) needs only the width.
+- `HomographyRectifier` needs the target height. `LegacyEdgeLengthRectifier` (the old script's warp) needs only the width. This should help reduce measurement error.
 - Corner positions are pixel `[x, y]` coordinates in the original photo, in any order. Read them from any image viewer or editor that shows the cursor's pixel position (for example Paint, GIMP or Photoshop) by hovering over each corner of the sheet.
 - On a high-contrast background (white sheet on a dark surface), `"corners": {"strategy": "ContourCorners", "params": {}}` finds the sheet automatically instead.
 - Roles you leave out get defaults: `segment` = `HSVColorSegmenter` (blue darts), `blobs` = `ContourBlobExtractor`, `count` = `ArithmeticSeriesCounter` (the legacy arithmetic counter), `shots` = `DefaultShotBuilder`. `corners` and `rectify` are required.
@@ -83,3 +83,5 @@ A record for a photo of a fresh 11 × 8.5 in sheet, rectified with a full homogr
 Run the tests from the repository root:
 
     python -m unittest discover -s tests -t . -v
+
+A note on the unit tests: the other shoot photos and the original scripts are kept offline, so the presets other than `dbhc_bcar_dzmax_50ft.json` need their photo placed next to the repo root before they run, and their regression tests are skipped without it.
