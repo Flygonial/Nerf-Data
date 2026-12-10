@@ -19,7 +19,18 @@ PAGE_FILES = ("index.html", "app.js", "style.css")
 TK_MODULES = {"gui/app.py", "gui/image_view.py", "gui/theme.py", "gui/__main__.py"}
 
 
+def check_out_dir(out_dir) -> None:
+    """Refuse any folder build() must not empty: the repo, its parents, or a
+    non-empty folder that is not an earlier build (it may hold the user's photos)."""
+    out = Path(out_dir).resolve()
+    if out == ROOT or out in ROOT.parents:
+        raise ValueError(f"refusing to build into {out}: it contains the repository")
+    if out.is_dir() and any(out.iterdir()) and not (out / "shotplot.zip").is_file():
+        raise ValueError(f"refusing to empty {out}: it is not an earlier web build")
+
+
 def build(out_dir) -> Path:
+    check_out_dir(out_dir)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     # Empty it rather than delete it: a local server serving it keeps the folder open on Windows.

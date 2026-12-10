@@ -13,6 +13,7 @@ let bridge = null;
 let loadUpload = null;
 let queuedFile = null;
 let busy = false;
+let previewSeq = 0;  // newest preview wins even if an older one decodes later
 
 const view = {
   image: null,    // HTMLImageElement of the current preview
@@ -39,12 +40,19 @@ function render(st) {
   run.disabled = st.finished;
   view.corners = st.corners;
   if (st.preview) {
+    const seq = ++previewSeq;
     const img = new Image();
-    img.onload = () => { view.image = img; draw(); };
+    img.onload = () => { if (seq === previewSeq) { view.image = img; draw(); } };
     img.src = st.preview;
   } else {
     draw();
   }
+}
+
+// A Python exception's message is its whole traceback: show only the last line.
+function errorText(err) {
+  const text = String(err && err.message ? err.message : err).trim();
+  return text.includes("Traceback") ? text.split("\n").pop() : text;
 }
 
 function call(method, ...args) {
@@ -53,7 +61,7 @@ function call(method, ...args) {
   try {
     st = JSON.parse(bridge[method](...args));
   } catch (err) {
-    logLine(String(err && err.message ? err.message : err), "error");
+    logLine(errorText(err), "error");
     return null;
   }
   render(st);
@@ -129,10 +137,15 @@ async function loadFile(file) {
   if (!file) return;
   $("file-name").textContent = file.name;
   if (!bridge) { queuedFile = file; logLine(`Will open ${file.name} once the engine is ready.`); return; }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  pyodide.FS.writeFile(UPLOAD_PATH, bytes);
-  render(JSON.parse(loadUpload(bridge, file.name, UPLOAD_PATH)));
-  try { pyodide.FS.unlink(UPLOAD_PATH); } catch (_) { /* already gone */ }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    pyodide.FS.writeFile(UPLOAD_PATH, bytes);
+    render(JSON.parse(loadUpload(bridge, file.name, UPLOAD_PATH)));
+  } catch (err) {
+    logLine(`Couldn't open ${file.name}: ${errorText(err)}`, "error");
+  } finally {
+    try { pyodide.FS.unlink(UPLOAD_PATH); } catch (_) { /* never written */ }
+  }
 }
 
 function commitTarget(quiet) {
@@ -186,7 +199,13 @@ function buildSliders() {
 
 function download(kind) {
   if (!bridge) return;
-  const out = JSON.parse(bridge.export(kind));
+  let out;
+  try {
+    out = JSON.parse(bridge.export(kind));
+  } catch (err) {
+    logLine(`Couldn't create the download: ${errorText(err)}`, "error");
+    return;
+  }
   for (const [text, level] of out.logs || []) logLine(text, level);
   if (!out.ok) return;
   const raw = atob(out.base64);
@@ -247,13 +266,18 @@ function wireEvents() {
     e.preventDefault();
     call("undo");
   });
-  new ResizeObserver(() => draw()).observe($("view"));
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => draw()).observe($("view"));
+  } else {
+    window.addEventListener("resize", draw);
+  }
 }
 
 // --- boot --------------------------------------------------------------------
 async function boot() {
   const loading = $("loading");
   try {
+    wireEvents();  // inside try: a failure here shows the error panel too
     if (typeof loadPyodide !== "function") {
       throw new Error("the Pyodide script did not load");
     }
@@ -281,9 +305,8 @@ async function boot() {
   } catch (err) {
     loading.classList.add("error");
     loading.textContent = "Couldn't start the analysis engine: " +
-      (err && err.message ? err.message : err) + ". Check your connection and reload.";
+      errorText(err) + ". Check your connection and reload.";
   }
 }
 
-wireEvents();
 boot();

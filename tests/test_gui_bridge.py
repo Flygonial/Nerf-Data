@@ -95,6 +95,18 @@ class TestBridge(BridgeCase):
         self.assertEqual(self.b.session.corners[0], (200.0, 100.0))
         self.assertEqual(st["corners"], [[100.0, 50.0]])
 
+    def test_uploads_do_not_pile_up(self):
+        self.call("load_image", "first.png", self.data)
+        self.call("load_image", "second.png", self.data)
+        stored = [p for p in self.b.work_dir.rglob("*") if p.is_file()]
+        self.assertEqual([p.name for p in stored], ["second.png"])
+
+    def test_upload_named_like_internal_file(self):
+        self.finish(name="_record.json")
+        rec = json.loads(self.b.export("record"))
+        self.assertTrue(rec["ok"])
+        self.assertEqual(json.loads(base64.b64decode(rec["base64"]))["image_path"], "_record.json")
+
     def test_preview_only_when_changed(self):
         self.call("load_image", "scene.png", self.data)
         st = self.call("undo")

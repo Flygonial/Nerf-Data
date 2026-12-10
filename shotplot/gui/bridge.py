@@ -89,7 +89,13 @@ class WebBridge:
         name = Path(name).name or "image.png"
         h, w = image.shape[:2]
         small = _fit(image, MAX_INPUT_PX)
-        path = self.work_dir / name
+        # One upload at a time, in its own folder: old ones would pile up in browser memory.
+        folder = self.work_dir / "input"
+        if folder.is_dir():
+            for old in folder.iterdir():
+                old.unlink()
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / name
         if small is image:
             path.write_bytes(bytes(data))
             self._input_scale = (1.0, 1.0)

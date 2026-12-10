@@ -69,10 +69,23 @@ class TestBuild(unittest.TestCase):
                        'id="instruction"', 'id="inches"', "Your photo never leaves your computer"):
             self.assertIn(needle, html)
 
+    def test_guard_rejects_repo_and_parents(self):
+        # Checks the guard only: never call build() on a real folder here.
+        for path in (web_build.ROOT, web_build.ROOT.parent, web_build.ROOT / "web"):
+            with self.assertRaises(ValueError, msg=str(path)):
+                web_build.check_out_dir(path)
+        web_build.check_out_dir(web_build.ROOT / "_site_never_created_by_tests")
+
+    def test_refuses_to_empty_unrelated_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "photo.jpg").write_bytes(b"precious")
+            with self.assertRaises(ValueError):
+                web_build.build(tmp)
+            self.assertTrue((Path(tmp) / "photo.jpg").exists())
+
     def test_rebuild_removes_stale_files(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "site"
-            out.mkdir()
+            out = web_build.build(Path(tmp) / "site")  # an earlier build
             (out / "junk.txt").write_text("x")
             (out / "old").mkdir()
             (out / "old" / "f.txt").write_text("x")
