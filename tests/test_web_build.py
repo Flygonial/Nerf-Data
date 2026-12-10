@@ -63,6 +63,12 @@ class TestBuild(unittest.TestCase):
         js = (self.site / "app.js").read_text(encoding="utf-8")
         self.assertIn(f"pyodide/v{web_build.PYODIDE_VERSION}/full/", js)
 
+    def test_page_has_controls(self):
+        html = (self.site / "index.html").read_text(encoding="utf-8")
+        for needle in ('id="file"', 'id="run"', 'id="undo"', 'id="console"', 'id="view"',
+                       'id="instruction"', 'id="inches"', "Your photo never leaves your computer"):
+            self.assertIn(needle, html)
+
     def test_rebuild_removes_stale_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "site"
