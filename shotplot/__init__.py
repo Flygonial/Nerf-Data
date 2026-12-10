@@ -1,0 +1,1 @@
+"""Shot-plot analysis package."""

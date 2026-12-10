@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "image_path": "../6.5deg4BCARTrion.jpg",
+  "target": {
+    "width": {
+      "value": 558,
+      "unit": "mm"
+    },
+    "height": null
+  },
+  "range": null,
+  "setup": {
+    "blaster": "Trion",
+    "barrel": "6.5° 4-BCAR",
+    "dart": "DZ Max"
+  },
+  "notes": "6.5 4 BCAR Trion DZ Max shoot",
+  "pipeline": {
+    "corners": {
+      "strategy": "ManualCorners",
+      "params": {
+        "corner_0": [
+          324,
+          497
+        ],
+        "corner_1": [
+          598,
+          540
+        ],
+        "corner_2": [
+          598,
+          943
+        ],
+        "corner_3": [
+          312,
+          945
+        ]
+      }
+    },
+    "rectify": {
+      "strategy": "LegacyEdgeLengthRectifier",
+      "params": {}
+    },
+    "count": {
+      "strategy": "ArithmeticSeriesCounter",
+      "params": {
+        "reference": "min"
+      }
+    },
+    "shots": {
+      "strategy": "DefaultShotBuilder",
+      "params": {
+        "integer_centroids": true
+      }
+    }
+  }
+}
