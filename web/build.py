@@ -21,9 +21,13 @@ TK_MODULES = {"gui/app.py", "gui/image_view.py", "gui/theme.py", "gui/__main__.p
 
 def build(out_dir) -> Path:
     out = Path(out_dir)
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
+    # Empty it rather than delete it: a local server serving it keeps the folder open on Windows.
+    for child in out.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
     for name in PAGE_FILES:
         shutil.copyfile(WEB / name, out / name)
     (out / ".nojekyll").write_bytes(b"")

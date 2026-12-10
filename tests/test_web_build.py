@@ -68,8 +68,11 @@ class TestBuild(unittest.TestCase):
             out = Path(tmp) / "site"
             out.mkdir()
             (out / "junk.txt").write_text("x")
+            (out / "old").mkdir()
+            (out / "old" / "f.txt").write_text("x")
             web_build.build(out)
             self.assertFalse((out / "junk.txt").exists())
+            self.assertFalse((out / "old").exists())
             self.assertTrue((out / "index.html").exists())
 
 

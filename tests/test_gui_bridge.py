@@ -1,0 +1,199 @@
+import base64
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import cv2 as cv
+import numpy as np
+
+from shotplot.gui.bridge import READ_ERROR, WebBridge
+from shotplot.gui.controls import SLIDERS
+from shotplot.gui.steps import INSTR_CORNERS
+from shotplot.presets import PresetStore
+from tests.synth import make_scene
+
+DOTS = [(100, 100), (150, 110), (130, 160), (200, 120)]
+
+
+def png_bytes(image) -> bytes:
+    return cv.imencode(".png", image)[1].tobytes()
+
+
+class BridgeCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.b = WebBridge(work_dir=str(Path(self._tmp.name) / "work"))
+        image, self.corners = make_scene(dots_mm=DOTS)
+        self.data = png_bytes(image)
+        self.logs = []
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def call(self, method, *args):
+        st = json.loads(getattr(self.b, method)(*args))
+        self.logs.extend(st["logs"])
+        return st
+
+    def errors(self):
+        return [t for t, lvl in self.logs if lvl == "error"]
+
+    def click_corners(self, st, corners, input_scale=1.0):
+        """corners in original-photo px; input_scale = analysed px per original px."""
+        for x, y in corners:
+            k = input_scale / st["preview_scale"]
+            st = self.call("click", x * k, y * k)
+        return st
+
+    def finish(self, name="scene.png", data=None, corners=None, input_scale=1.0):
+        st = self.call("load_image", name, self.data if data is None else data)
+        st = self.click_corners(st, self.corners if corners is None else corners, input_scale)
+        self.call("set_target", "400", "300", "mm", "", "ft", False)
+        for _ in range(5):
+            st = self.call("run_next")
+        return st
+
+
+class TestBridge(BridgeCase):
+    def test_sliders_match_controls(self):
+        sliders = json.loads(self.b.sliders())
+        self.assertEqual([s["key"] for s in sliders], [s.key for s in SLIDERS])
+        self.assertEqual(set(sliders[0]), {"key", "label", "group", "min", "max", "step", "value"})
+
+    def test_load_returns_state(self):
+        st = self.call("load_image", "scene.png", self.data)
+        self.assertEqual(st["instruction"], INSTR_CORNERS)
+        self.assertTrue(st["preview"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(st["step"], -1)
+        self.assertEqual(st["run_label"], "Run next")
+        self.assertEqual(st["preview_size"], [1000, 800])
+        self.assertEqual(st["preview_scale"], 1.0)
+
+    def test_not_an_image_logs_error(self):
+        st = self.call("load_image", "x.heic", b"not an image")
+        self.assertEqual(self.errors(), [READ_ERROR])
+        self.assertEqual(READ_ERROR, "Couldn't read this image. Export it as JPEG or PNG and try again.")
+        self.assertEqual(st["step"], -1)
+
+    def test_bad_upload_keeps_previous_image(self):
+        self.call("load_image", "scene.png", self.data)
+        self.call("click", 100, 80)
+        st = self.call("load_image", "x.heic", b"junk")
+        self.assertEqual(st["corners"], [[100.0, 80.0]])
+
+    def test_large_image_downscaled(self):
+        big = np.full((6000, 4000, 3), 200, np.uint8)
+        st = self.call("load_image", "big.jpg", png_bytes(big))
+        self.assertIn(("Resized from 4000×6000 to 2731×4096 px.", "info"), [tuple(l) for l in self.logs])
+        self.assertEqual(max(st["preview_size"]), 1600)
+
+    def test_click_maps_preview_to_image(self):
+        st = self.call("load_image", "wide.png", png_bytes(np.full((1600, 3200, 3), 200, np.uint8)))
+        self.assertEqual(st["preview_scale"], 2.0)
+        st = self.call("click", 100, 50)
+        self.assertEqual(self.b.session.corners[0], (200.0, 100.0))
+        self.assertEqual(st["corners"], [[100.0, 50.0]])
+
+    def test_preview_only_when_changed(self):
+        self.call("load_image", "scene.png", self.data)
+        st = self.call("undo")
+        self.assertIsNone(st["preview"])
+
+    def test_full_walkthrough(self):
+        st = self.finish()
+        self.assertTrue(st["finished"])
+        self.assertEqual(st["run_label"], "Finished")
+        self.assertEqual(st["corners"], [])
+        self.assertTrue(any("Shots: 4" in t for t, lvl in self.logs if lvl == "result"))
+        self.assertEqual(self.errors(), [])
+
+    def test_second_upload_resets_keeps_sliders(self):
+        self.call("set_slider", "hue_min", 90)
+        st = self.call("load_image", "scene.png", self.data)
+        self.click_corners(st, self.corners)
+        self.call("set_target", "400", "300", "mm", "", "ft", False)
+        self.call("run_next")
+        self.call("run_next")
+        st = self.call("load_image", "scene.png", self.data)
+        self.assertEqual(st["step"], -1)
+        self.assertEqual(st["corners"], [])
+        self.assertIsNotNone(st["preview"])
+        self.assertEqual(json.loads(self.b.sliders())[0]["value"], 90)
+
+    def test_bad_target_logged(self):
+        self.call("set_target", "abc", "300", "mm", "", "ft", False)
+        self.assertEqual(self.errors(), ["Target width must be a number"])
+
+    def test_quiet_target_incomplete(self):
+        self.call("set_target", "400", "", "mm", "", "ft", True)
+        self.assertEqual(self.logs, [])
+
+    def test_inches_toggle(self):
+        self.finish()
+        self.logs.clear()
+        self.call("set_inches", False)
+        self.assertEqual(self.b.session.report_units, "mm")
+        self.assertTrue(any(lvl == "result" for _, lvl in self.logs))
+
+
+class TestExport(BridgeCase):
+    def export(self, kind):
+        out = json.loads(self.b.export(kind))
+        self.logs.extend(out.pop("logs", []))
+        return out
+
+    def test_exports_before_ready(self):
+        self.assertEqual(self.export("record"), {"ok": False})
+        self.call("load_image", "scene.png", self.data)
+        self.assertEqual(self.export("csv"), {"ok": False})
+        self.assertEqual(self.errors(), ["Run the analysis before saving.", "Finish all steps first."])
+
+    def test_export_names_non_ascii(self):
+        self.finish(name="tëst shot.png")
+        rec = self.export("record")
+        self.assertEqual(rec["filename"], "tëst shot.json")
+        self.assertEqual(rec["mime"], "application/json")
+        record = json.loads(base64.b64decode(rec["base64"]).decode("utf-8"))
+        self.assertEqual(record["image_path"], "tëst shot.png")
+        csv = self.export("csv")
+        self.assertEqual(csv["filename"], "tëst shot_shots.csv")
+        rows = base64.b64decode(csv["base64"]).decode("utf-8").splitlines()
+        self.assertEqual(rows[0], "shot_id,blob_id,x_mm,y_mm")
+        self.assertEqual(len(rows), 5)
+        overlay = self.export("overlay")
+        self.assertEqual(overlay["filename"], "tëst shot_overlay.png")
+        img = cv.imdecode(np.frombuffer(base64.b64decode(overlay["base64"]), np.uint8), cv.IMREAD_COLOR)
+        self.assertEqual(img.shape, self.b.session.preview.shape)
+
+    def write_export(self, name, data):
+        rec = self.export("record")
+        folder = Path(self._tmp.name) / "user"
+        folder.mkdir()
+        (folder / rec["filename"]).write_bytes(base64.b64decode(rec["base64"]))
+        (folder / name).write_bytes(data)
+        return folder / rec["filename"]
+
+    def test_record_runs_with_cli_loader(self):
+        self.finish()
+        path = self.write_export("scene.png", self.data)
+        self.assertEqual(PresetStore(path.parent).load_path(path)[1].result().group.n, 4)
+
+    def test_downscaled_record_maps_to_original(self):
+        corners = [(x * 5, y * 5) for x, y in self.corners]
+        image, corners = make_scene(dots_mm=DOTS, px_per_mm=10, canvas=(5000, 4000),
+                                    camera_corners=corners)
+        data = png_bytes(image)
+        st = self.finish(name="big.png", data=data, corners=corners, input_scale=4096 / 5000)
+        self.assertTrue(st["finished"])
+        path = self.write_export("big.png", data)
+        record = json.loads(path.read_text(encoding="utf-8"))
+        params = record["pipeline"]["corners"]["params"]
+        for i, (x, y) in enumerate(corners):
+            self.assertAlmostEqual(params[f"corner_{i}"][0], x, delta=1)
+            self.assertAlmostEqual(params[f"corner_{i}"][1], y, delta=1)
+        self.assertEqual(PresetStore(path.parent).load_path(path)[1].result().group.n, 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
