@@ -111,8 +111,10 @@ def _from_mm(mm, original: Quantity | None) -> Quantity | None:
 
 
 def sync_record(record: DatasetRecord, pipeline: Pipeline) -> DatasetRecord:
-    """Copy the pipeline's current params and target/range back into a new record."""
+    """Copy the pipeline's current params and target/range back into a new record,
+    with its results if they are up to date (else none: stale numbers are dropped)."""
     t = pipeline.target
+    result = pipeline.current_result()
     return dataclasses.replace(
         record,
         target_width=_from_mm(t.value("width_mm"), record.target_width),
@@ -120,6 +122,7 @@ def sync_record(record: DatasetRecord, pipeline: Pipeline) -> DatasetRecord:
         range=_from_mm(t.value("range_mm"), record.range),
         setup=copy.deepcopy(record.setup),
         report_units=pipeline.report_units,
+        results=None if result is None else result.to_record_json(pipeline.report_units or "in"),
         pipeline={role: pipeline.stage(role).to_json() for role in ROLES[1:]})
 
 

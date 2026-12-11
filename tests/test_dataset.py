@@ -123,6 +123,23 @@ class TestRecord(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "report_units"):
                     DatasetRecord.from_json(base_json(report_units=bad))
 
+    def test_results_roundtrip(self):
+        results = {"shots": 4, "metrics": {"cep": {"label": "CEP", "value": 1.5, "unit": "mm"}},
+                   "report": ["Shots: 4"]}
+        d = base_json(results=results)
+        r = DatasetRecord.from_json(d)
+        self.assertEqual(r.results, results)
+        self.assertEqual(r.to_json(), d)
+
+    def test_results_absent_is_not_written(self):
+        r = DatasetRecord.from_json(base_json())
+        self.assertIsNone(r.results)
+        self.assertNotIn("results", r.to_json())
+
+    def test_results_must_be_an_object(self):
+        with self.assertRaisesRegex(ValueError, "results"):
+            DatasetRecord.from_json(base_json(results=[1, 2]))
+
     def test_setup_free_form_kept(self):
         d = base_json(setup={"a": {"b": {"c": [1, {"d": None}]}}})
         r = DatasetRecord.from_json(d)
@@ -162,6 +179,34 @@ class TestBuild(unittest.TestCase):
         p.report_units = "in"
         self.assertEqual(sync_record(self.record(report_units="mm"), p).report_units, "in")
         self.assertIsNone(build_pipeline(self.record(), self.dir).report_units)
+
+    def test_sync_record_writes_current_results(self):
+        p = build_pipeline(self.record(report_units="mm"), self.dir)
+        res = p.result()
+        results = sync_record(self.record(), p).results
+        self.assertEqual(results["shots"], len(DOTS))
+        self.assertNotIn("count", results["metrics"])
+        cep = results["metrics"]["cep"]
+        self.assertEqual(cep["unit"], "mm")
+        self.assertAlmostEqual(cep["value"], res.metrics["cep"].value, places=4)
+        self.assertEqual(results["metrics"]["centroid"]["value"],
+                         [round(v, 4) for v in res.metrics["centroid"].value])
+        for name, m in res.metrics.items():  # n/a stays None
+            if m.value is None:
+                self.assertIsNone(results["metrics"][name]["value"])
+        self.assertEqual(results["report"], res.report("mm").splitlines())
+        json.dumps(results, allow_nan=False)  # plain JSON
+
+    def test_sync_record_drops_stale_or_missing_results(self):
+        p = build_pipeline(self.record(results={"shots": 99}), self.dir)
+        self.assertIsNone(sync_record(self.record(), p).results)  # never run
+        p.result()
+        p.stage("shots").params["integer_centroids"].set(False)  # results now stale
+        self.assertIsNone(sync_record(self.record(), p).results)
+
+    def test_saved_results_are_ignored_on_load(self):
+        p = build_pipeline(self.record(results={"shots": 99, "metrics": {}}), self.dir)
+        self.assertEqual(p.result().group.n, len(DOTS))
 
     def test_defaults_for_optional_roles(self):
         pj = legacy_pipeline_json(self.corners)

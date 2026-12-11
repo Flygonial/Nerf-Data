@@ -220,6 +220,23 @@ class TestSession(SessionCase):
         self.s.save_record(out)
         self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["report_units"], "mm")
 
+    def test_save_record_writes_results(self):
+        self.ready()
+        self.advance(5)
+        out = Path(self._tmp.name) / "rec.json"
+        self.s.save_record(out)
+        results = json.loads(out.read_text(encoding="utf-8"))["results"]
+        self.assertEqual(results["shots"], 4)
+        self.assertIn("sigma_radial", results["metrics"])
+        self.assertTrue(any(line.endswith(" in)") for line in results["report"]))
+
+    def test_save_record_before_last_step_has_no_results(self):
+        self.ready()
+        self.advance(2)
+        out = Path(self._tmp.name) / "rec.json"
+        self.s.save_record(out)
+        self.assertNotIn("results", json.loads(out.read_text(encoding="utf-8")))
+
     def test_save_before_run_raises(self):
         self.ready()
         with self.assertRaises(RuntimeError):
