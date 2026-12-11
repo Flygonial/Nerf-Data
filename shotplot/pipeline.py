@@ -90,6 +90,20 @@ class AnalysisResult:
             "params": self.params_snapshot,
         }
 
+    def to_record_json(self, units: str = "in") -> dict:
+        """The statistics for a saved record: every metric in its own units
+        (lengths in mm, rounded to 4 decimals; None = n/a) plus the report text
+        in `units`, one line per entry."""
+        def rounded(v):
+            if isinstance(v, (list, tuple)):
+                return [rounded(x) for x in v]
+            v = _jsonable(v)
+            return round(v, 4) if isinstance(v, float) else v
+        metrics = {name: {"label": m.label, "value": rounded(m.value), "unit": m.units}
+                   for name, m in self.metrics.items() if name != "count"}
+        return {"shots": self.group.n, "metrics": metrics,
+                "report": self.report(units).splitlines()}
+
     def to_csv(self, path) -> None:
         self.group.to_csv(path)
 
@@ -276,6 +290,13 @@ class Pipeline:
             if img is not None:
                 out[role] = img
         return out
+
+    def current_result(self) -> AnalysisResult | None:
+        """The last result if nothing has changed since it was computed, else None.
+        Never runs anything."""
+        if self._dirty_index < len(ROLES) or self._metrics_dirty:
+            return None
+        return self._result
 
     def result(self) -> AnalysisResult:
         self.run()

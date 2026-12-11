@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 UNIT_TO_MM = {"mm": 1, "cm": 10, "m": 1000, "in": 25.4, "ft": 304.8, "yd": 914.4}
 
 _TOP_KEYS = ("version", "image_path", "target", "range", "setup", "notes", "pipeline",
-             "report_units")
+             "report_units", "results")
 _RESERVED_SETUP = ("id", "notes", "image")  # filled in by the loader
 
 
@@ -63,6 +63,9 @@ class DatasetRecord:
     pipeline: dict = field(default_factory=dict)
     version: int = 1
     report_units: str | None = None  # optional; omitted from JSON when unset
+    # Output only: the statistics as last saved. Never read back into a pipeline
+    # (loading recomputes them); omitted from JSON when unset.
+    results: dict | None = None
 
     @classmethod
     def from_json(cls, d: dict) -> "DatasetRecord":
@@ -98,13 +101,16 @@ class DatasetRecord:
                                          or report_units not in UNIT_TO_MM):
             raise ValueError(f"report_units must be one of {', '.join(UNIT_TO_MM)}, "
                              f"got {report_units!r}")
+        results = d.get("results")
+        if results is not None and not isinstance(results, dict):
+            raise ValueError("'results' must be an object")
         return cls(
             image_path=d["image_path"],
             target_width=_positive(target["width"], "target.width"),
             target_height=_optional(target.get("height"), "target.height"),
             range=_optional(d.get("range"), "range"),
             setup=setup, notes=d.get("notes") or "", pipeline=pipeline,
-            version=version, report_units=report_units)
+            version=version, report_units=report_units, results=results)
 
     def to_json(self) -> dict:
         d = {
@@ -122,4 +128,6 @@ class DatasetRecord:
         }
         if self.report_units is not None:
             d["report_units"] = self.report_units
+        if self.results is not None:
+            d["results"] = self.results
         return d

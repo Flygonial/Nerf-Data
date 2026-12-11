@@ -231,6 +231,12 @@ class TestExport(BridgeCase):
         path = self.write_export("scene.png", self.data)
         self.assertEqual(PresetStore(path.parent).load_path(path)[1].result().group.n, 4)
 
+    def test_record_includes_results(self):
+        self.finish()
+        record = json.loads(self.write_export("scene.png", self.data).read_text(encoding="utf-8"))
+        self.assertEqual(record["results"]["shots"], 4)
+        self.assertIn("extreme_spread", record["results"]["metrics"])
+
     def test_downscaled_record_maps_to_original(self):
         corners = [(x * 5, y * 5) for x, y in self.corners]
         image, corners = make_scene(dots_mm=DOTS, px_per_mm=10, canvas=(5000, 4000),
