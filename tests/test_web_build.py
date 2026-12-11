@@ -83,6 +83,30 @@ class TestBuild(unittest.TestCase):
                 web_build.build(tmp)
             self.assertTrue((Path(tmp) / "photo.jpg").exists())
 
+    def test_page_files_carry_version_tag(self):
+        # Every build tags the files the page loads, so a browser never pairs a
+        # page with a stale copy of app.js, style.css or shotplot.zip.
+        v = web_build.version()
+        self.assertRegex(v, r"^[0-9a-f]{10}$")
+        html = (self.site / "index.html").read_text(encoding="utf-8")
+        js = (self.site / "app.js").read_text(encoding="utf-8")
+        self.assertIn(f'href="style.css?v={v}"', html)
+        self.assertIn(f'src="app.js?v={v}"', html)
+        self.assertIn(f'fetch("shotplot.zip?v={v}")', js)
+        self.assertNotIn('"style.css"', html)
+        self.assertNotIn('"app.js"', html)
+        self.assertNotIn('fetch("shotplot.zip")', js)
+
+    def test_version_follows_content_only(self):
+        self.assertEqual(web_build.version(), web_build.version())  # stable between builds
+        with tempfile.TemporaryDirectory() as tmp:
+            web = Path(tmp)
+            for name in web_build.PAGE_FILES:
+                (web / name).write_bytes((web_build.WEB / name).read_bytes())
+            self.assertEqual(web_build.version(web), web_build.version())
+            (web / "style.css").write_text("body{}", encoding="utf-8")
+            self.assertNotEqual(web_build.version(web), web_build.version())
+
     def test_page_is_named_flyplot(self):
         html = (self.site / "index.html").read_text(encoding="utf-8")
         self.assertIn("<title>flyplot</title>", html)
