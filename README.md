@@ -42,7 +42,7 @@ One window: choose the annotated photo, click the 4 corners of the target (scrol
 
 ## Web version
 
-**https://flygonial.github.io/Nerf-Data/** is the same GUI in the browser, with nothing to install. It runs the shotplot Python code inside the browser tab (via [Pyodide](https://pyodide.org)), so your photo never leaves your computer and there is no account or server. The first visit downloads the engine (about 20 MB); later visits load it from the browser's cache. Scroll over the image to zoom in on a corner. On a phone, tap the corners and use **Undo corner**. **Save record** downloads a record JSON that names your photo: put it next to the photo and run `python -m shotplot <record>.json`. **Download CSV** and **Download overlay** save the shot positions and the results image.
+**https://flygonial.github.io/nerf-flyplot/** is the same GUI in the browser, with nothing to install. It runs the shotplot Python code inside the browser tab (via [Pyodide](https://pyodide.org)), so your photo never leaves your computer and there is no account or server. The first visit downloads the engine (about 20 MB); later visits load it from the browser's cache. Scroll over the image to zoom in on a corner. On a phone, tap the corners and use **Undo corner**. **Save record** downloads a record JSON that names your photo: put it next to the photo and run `python -m shotplot <record>.json`. **Download CSV** and **Download overlay** save the shot positions and the results image.
 
 To try it locally:
 
