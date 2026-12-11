@@ -87,6 +87,27 @@ class TestApp(unittest.TestCase):
         self.app._commit_target()
         self.assertIn("Target width must be a number", self.app.console_text())
 
+    def test_color_box_lists_presets(self):
+        self.assertEqual(self.app.color_box.cget("values"),
+                         ("Blue", "Red", "Green", "Magenta / pink", "Cyan", "Custom"))
+        self.assertEqual(self.app.color_box.get(), "Blue")
+
+    def test_choosing_preset_moves_sliders(self):
+        self.app.color_box.set("Red")
+        self.app.color_box.event_generate("<<ComboboxSelected>>")
+        self.app.update()
+        self.assertEqual(self.app.session.slider_value("hue_min"), 170)
+        self.assertEqual(self.app.session.slider_value("hue_max"), 10)
+        var, label = self.app._slider_widgets["hue_min"]
+        self.assertEqual(var.get(), 170)
+        self.assertEqual(label.cget("text"), "170")
+
+    def test_moving_slider_shows_custom(self):
+        self.app._apply_slider("sat_min", 81)
+        self.assertEqual(self.app.color_box.get(), "Custom")
+        self.app._apply_slider("sat_min", 60)
+        self.assertEqual(self.app.color_box.get(), "Blue")
+
     def test_instruction_bar_first_text(self):
         self.app.load_image(str(self.path))
         self.assertEqual(self.app.instruction_label.cget("text"), INSTR_CORNERS)

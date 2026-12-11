@@ -13,7 +13,8 @@ let bridge = null;
 let loadUpload = null;
 let queuedFile = null;
 let busy = false;
-let previewSeq = 0;  // newest preview wins even if an older one decodes later
+let previewSeq = 0;
+const sliderInputs = new Map();  // slider key -> {input, value (readout), fmt}  // newest preview wins even if an older one decodes later
 
 const view = {
   image: null,    // HTMLImageElement of the current preview
@@ -39,6 +40,7 @@ function render(st) {
   run.textContent = st.run_label;
   run.disabled = st.finished;
   view.corners = st.corners;
+  syncColourControls(st);
   if (st.preview) {
     const seq = ++previewSeq;
     const img = new Image();
@@ -153,6 +155,32 @@ function commitTarget(quiet) {
               $("range").value, $("range-unit").value, quiet);
 }
 
+// Move the preset menu and sliders to the bridge's values (after a preset or a clamp).
+function syncColourControls(st) {
+  const select = $("color-preset");
+  if (select && st.color_preset) select.value = st.color_preset;
+  for (const [key, value] of Object.entries(st.sliders || {})) {
+    const s = sliderInputs.get(key);
+    if (!s || s.input === document.activeElement) continue;  // don't fight a drag
+    s.input.value = value;
+    s.value.textContent = s.fmt(value);
+  }
+}
+
+function buildColourPresets(section) {
+  const select = document.createElement("select");
+  select.id = "color-preset";
+  select.setAttribute("aria-label", "Dot colour preset");
+  for (const p of JSON.parse(bridge.color_presets())) {
+    const opt = document.createElement("option");
+    opt.value = p.key;
+    opt.textContent = p.label;
+    select.appendChild(opt);
+  }
+  select.addEventListener("change", () => call("set_color_preset", select.value));
+  section.appendChild(select);
+}
+
 function buildSliders() {
   const root = $("sliders");
   root.textContent = "";
@@ -164,6 +192,7 @@ function buildSliders() {
       const h = document.createElement("h2");
       h.textContent = s.group;
       section.appendChild(h);
+      if (s.group === "Dot colour") buildColourPresets(section);
       root.appendChild(section);
       groups.set(s.group, section);
     }
@@ -192,6 +221,7 @@ function buildSliders() {
       clearTimeout(timer);
       timer = setTimeout(() => call("set_slider", s.key, Number(input.value)), SLIDER_DEBOUNCE_MS);
     });
+    sliderInputs.set(s.key, { input, value, fmt });
     wrap.append(head, input);
     groups.get(s.group).appendChild(wrap);
   }
@@ -298,6 +328,7 @@ async function boot() {
       "_load_upload"
     );
     buildSliders();
+    render(JSON.parse(bridge.undo()));  // initial state: preset menu, instruction
     for (const el of document.querySelectorAll("[data-needs-engine]")) el.disabled = false;
     loading.hidden = true;
     logLine("Ready: " + versions);

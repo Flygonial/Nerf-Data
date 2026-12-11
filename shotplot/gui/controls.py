@@ -70,3 +70,44 @@ _BY_KEY = {s.key: s for s in SLIDERS}
 
 def slider(key: str) -> SliderSpec:
     return _BY_KEY[key]
+
+
+@dataclass(frozen=True)
+class ColorPreset:
+    """A named setting of the four "Dot colour" sliders (OpenCV HSV: hue 0-179)."""
+    key: str
+    label: str
+    hue_min: int
+    hue_max: int  # below hue_min means the range wraps through 179/0 (red)
+    sat_min: int
+    val_min: int
+
+
+# Starting points for saturated marker dots drawn in a video editor. Blue must
+# stay equal to HSVColorSegmenter's default (DEFAULT_BLUE).
+COLOR_PRESETS = (
+    ColorPreset("blue", "Blue", 100, 135, 60, 60),
+    ColorPreset("red", "Red", 170, 10, 100, 80),
+    ColorPreset("green", "Green", 40, 80, 80, 60),
+    ColorPreset("magenta", "Magenta / pink", 140, 170, 80, 80),
+    ColorPreset("cyan", "Cyan", 85, 100, 80, 80),
+)
+CUSTOM = "custom"  # what the dropdown shows once the sliders match no preset
+
+_PRESET_BY_KEY = {p.key: p for p in COLOR_PRESETS}
+_COLOR_KEYS = ("hue_min", "hue_max", "sat_min", "val_min")
+
+
+def preset_values(key: str) -> dict:
+    """Slider key -> value for a preset's four colour sliders."""
+    p = _PRESET_BY_KEY[key]
+    return {k: getattr(p, k) for k in _COLOR_KEYS}
+
+
+def matching_preset(values: dict) -> str:
+    """The preset whose colour sliders equal `values` exactly, else CUSTOM."""
+    current = {k: int(round(values[k])) for k in _COLOR_KEYS}
+    for p in COLOR_PRESETS:
+        if preset_values(p.key) == current:
+            return p.key
+    return CUSTOM

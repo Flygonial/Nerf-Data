@@ -133,6 +133,33 @@ class TestBridge(BridgeCase):
         self.assertIsNotNone(st["preview"])
         self.assertEqual(json.loads(self.b.sliders())[0]["value"], 90)
 
+    def test_color_presets_list(self):
+        presets = json.loads(self.b.color_presets())
+        self.assertEqual([p["key"] for p in presets],
+                         ["blue", "red", "green", "magenta", "cyan", "custom"])
+        self.assertEqual(presets[-1]["label"], "Custom")
+
+    def test_state_reports_preset_and_slider_values(self):
+        st = self.call("undo")
+        self.assertEqual(st["color_preset"], "blue")
+        self.assertEqual(st["sliders"]["hue_min"], 100)
+        st = self.call("set_slider", "sat_min", 81)
+        self.assertEqual(st["color_preset"], "custom")
+
+    def test_set_color_preset_finds_red_dots(self):
+        image, _ = make_scene(dots_mm=DOTS, dot_bgr=(0, 0, 255))
+        self.data = png_bytes(image)
+        st = self.call("set_color_preset", "red")
+        self.assertEqual(st["color_preset"], "red")
+        self.assertEqual(st["sliders"]["hue_min"], 170)
+        self.finish()
+        self.assertTrue(any("Shots: 4" in t for t, lvl in self.logs if lvl == "result"))
+
+    def test_unknown_preset_logged(self):
+        st = self.call("set_color_preset", "plaid")
+        self.assertEqual(self.errors(), ["Unknown colour preset: plaid"])
+        self.assertEqual(st["color_preset"], "blue")
+
     def test_bad_target_logged(self):
         self.call("set_target", "abc", "300", "mm", "", "ft", False)
         self.assertEqual(self.errors(), ["Target width must be a number"])

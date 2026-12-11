@@ -11,7 +11,7 @@ import cv2 as cv
 import numpy as np
 
 from shotplot.dataset import UNIT_TO_MM, DatasetRecord, Quantity
-from shotplot.gui.controls import SLIDERS, slider
+from shotplot.gui.controls import SLIDERS, matching_preset, slider
 from shotplot.gui.steps import INSTR_CORNERS, INSTR_CORNERS_DONE, INSTR_NO_IMAGE, STEPS
 from shotplot.pipeline import Pipeline, TargetSpec
 from shotplot.presets import PresetStore
@@ -160,16 +160,27 @@ class GuiSession:
     def slider_value(self, key: str) -> float:
         return self._sliders[key]
 
+    def color_preset(self) -> str:
+        """The colour preset the sliders currently match, or CUSTOM."""
+        return matching_preset(self._sliders)
+
     def set_slider(self, key: str, value: float) -> np.ndarray | None:
-        spec = slider(key)
-        self._sliders[key] = value
-        if self.pipeline is None:
+        return self.set_sliders({key: value})
+
+    def set_sliders(self, values: dict) -> np.ndarray | None:
+        """Set several sliders, then re-run the current step once if any affects it."""
+        roles = set()
+        for key, value in values.items():
+            spec = slider(key)
+            self._sliders[key] = value
+            if self.pipeline is not None:
+                spec.set(self.pipeline.stage(spec.role), value)
+                self._sliders[key] = spec.get(self.pipeline.stage(spec.role))
+            roles.add(spec.role)
+        if self.pipeline is None or self.step_index < 0:
             return None
-        spec.set(self.pipeline.stage(spec.role), value)
-        self._sliders[key] = spec.get(self.pipeline.stage(spec.role))
-        if self.step_index < 0:
-            return None
-        if ROLES.index(spec.role) > ROLES.index(STEPS[self.step_index].role):
+        current = ROLES.index(STEPS[self.step_index].role)
+        if all(ROLES.index(role) > current for role in roles):
             return None
         return self._run_step(self.step_index, announce=False)
 

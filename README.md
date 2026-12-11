@@ -38,7 +38,7 @@ To make a new record, copy a file in `presets/`, then edit the image path, the t
 
     python -m shotplot.gui [IMAGE]
 
-One window: choose the annotated photo, click the 4 corners of the target (Space or Ctrl+Z undoes the last one), enter the target width and height (and optionally the range), then press **Run next** to step through straightening, colour detection, dot finding, hit counting and the results. Each step's output appears in the console under the button. The sliders tune the dot colour and minimum dot size and re-run the current step as you drag. **Show results in inches** (on by default) adds inch values to the report even when the target size is entered in mm. **Save record…** writes a dataset record JSON that `python -m shotplot` can re-run.
+One window: choose the annotated photo, click the 4 corners of the target (Space or Ctrl+Z undoes the last one), enter the target width and height (and optionally the range), then press **Run next** to step through straightening, colour detection, dot finding, hit counting and the results. Each step's output appears in the console under the button. The **Dot colour** menu sets the colour sliders for blue, red, green, magenta/pink or cyan dots (blue is the default; magenta is the least likely to clash with targets and darts). The sliders fine-tune the dot colour and minimum dot size and re-run the current step as you drag; moving a colour slider switches the menu to **Custom**. **Show results in inches** (on by default) adds inch values to the report even when the target size is entered in mm. **Save record…** writes a dataset record JSON that `python -m shotplot` can re-run.
 
 ## Web version
 
