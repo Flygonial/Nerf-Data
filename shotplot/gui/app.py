@@ -20,7 +20,7 @@ _PRESET_LABELS = {p.key: p.label for p in COLOR_PRESETS} | {CUSTOM: "Custom"}
 class ShotPlotApp(tk.Tk):
     def __init__(self, image_path: str | None = None):
         super().__init__()
-        self.title("shotplot")
+        self.title("flyplot")
         self.minsize(1000, 640)
         self.geometry("1280x800")
         theme.apply_theme(self)

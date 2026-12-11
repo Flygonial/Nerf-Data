@@ -108,6 +108,9 @@ class TestApp(unittest.TestCase):
         self.app._apply_slider("sat_min", 60)
         self.assertEqual(self.app.color_box.get(), "Blue")
 
+    def test_window_is_named_flyplot(self):
+        self.assertEqual(self.app.title(), "flyplot")
+
     def test_instruction_bar_first_text(self):
         self.app.load_image(str(self.path))
         self.assertEqual(self.app.instruction_label.cget("text"), INSTR_CORNERS)
