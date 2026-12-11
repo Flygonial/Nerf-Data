@@ -19,8 +19,41 @@ const sliderInputs = new Map();  // slider key -> {input, value (readout), fmt} 
 const view = {
   image: null,    // HTMLImageElement of the current preview
   corners: [],    // preview px
-  fit: null,      // {scale, ox, oy} in canvas px
+  fit: null,      // {scale, ox, oy} in canvas px: the view as last drawn
+  zoom: null,     // {scale, ox, oy} while zoomed in; null = the default fitted view
+  previewScale: 1,  // analysed-image px per preview px (from the bridge)
 };
+
+// --- zoom (mirrors shotplot/gui/zoom.py; keep the two in step) ---------------
+const ZOOM_STEP = 1.25;               // per mouse-wheel notch
+const MAX_CSS_PX_PER_IMAGE_PX = 8;    // zoom-in limit
+
+function fitTransform(imgW, imgH, viewW, viewH) {
+  const scale = Math.min(viewW / imgW, viewH / imgH);
+  return { scale, ox: (viewW - imgW * scale) / 2, oy: (viewH - imgH * scale) / 2 };
+}
+
+// Where the image is larger than the view, keep it covering the view (no gap at an
+// edge); an axis it doesn't fill is left alone so the point under the cursor stays put.
+function clampPan(v, imgW, imgH, viewW, viewH) {
+  const axis = (off, len, viewLen) => {
+    const spare = viewLen - len * v.scale;
+    return spare >= 0 ? off : Math.min(0, Math.max(spare, off));
+  };
+  return { scale: v.scale, ox: axis(v.ox, imgW, viewW), oy: axis(v.oy, imgH, viewH) };
+}
+
+// Zoom by `factor` keeping the image point under (cx, cy) in place; null = back to fit.
+function zoomAt(v, factor, cx, cy, imgW, imgH, viewW, viewH, maxScale) {
+  const fit = fitTransform(imgW, imgH, viewW, viewH);
+  const s = Math.min(Math.max(v.scale * factor, fit.scale), Math.max(fit.scale, maxScale));
+  if (s <= fit.scale) return null;
+  // The image point under the cursor; off the image, the nearest point of its edge.
+  const ix = Math.min(Math.max((cx - v.ox) / v.scale, 0), imgW);
+  const iy = Math.min(Math.max((cy - v.oy) / v.scale, 0), imgH);
+  const ax = v.ox + ix * v.scale, ay = v.oy + iy * v.scale;  // held where it is on screen
+  return clampPan({ scale: s, ox: ax - ix * s, oy: ay - iy * s }, imgW, imgH, viewW, viewH);
+}
 
 // --- console -----------------------------------------------------------------
 function logLine(text, level = "info") {
@@ -44,7 +77,13 @@ function render(st) {
   if (st.preview) {
     const seq = ++previewSeq;
     const img = new Image();
-    img.onload = () => { if (seq === previewSeq) { view.image = img; draw(); } };
+    img.onload = () => {
+      if (seq !== previewSeq) return;
+      view.image = img;
+      view.previewScale = st.preview_scale;
+      view.zoom = null;  // a new photo or step preview starts fitted
+      draw();
+    };
     img.src = st.preview;
   } else {
     draw();
@@ -79,6 +118,7 @@ function resizeCanvas() {
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
+    view.zoom = null;  // the fitted view changes with the canvas size
   }
 }
 
@@ -89,16 +129,16 @@ function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const img = view.image;
   if (!img) { view.fit = null; return; }
-  const scale = Math.min(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
-  const ox = (canvas.width - img.naturalWidth * scale) / 2;
-  const oy = (canvas.height - img.naturalHeight * scale) / 2;
-  view.fit = { scale, ox, oy };
+  view.fit = view.zoom || fitTransform(img.naturalWidth, img.naturalHeight, canvas.width, canvas.height);
+  const { scale, ox, oy } = view.fit;
+  // Enlarged pixels are drawn as sharp squares, for precise corner clicks.
+  const dpr = window.devicePixelRatio || 1;
+  ctx.imageSmoothingEnabled = scale / view.previewScale < 2 * dpr;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, ox, oy, img.naturalWidth * scale, img.naturalHeight * scale);
 
   const pts = view.corners.map(([x, y]) => [ox + x * scale, oy + y * scale]);
   if (!pts.length) return;
-  const dpr = window.devicePixelRatio || 1;
   const accent = "#2563eb";
   ctx.lineWidth = 2 * dpr;
   ctx.strokeStyle = accent;
@@ -120,6 +160,24 @@ function draw() {
     ctx.strokeText(String(i + 1), x + 12 * dpr, y - 12 * dpr);
     ctx.fillText(String(i + 1), x + 12 * dpr, y - 12 * dpr);
   });
+}
+
+function onCanvasWheel(e) {
+  if (!view.image || !view.fit) return;
+  e.preventDefault();  // zoom the image, not the page
+  const canvas = $("view");
+  const cx = e.offsetX * canvas.width / canvas.clientWidth;
+  const cy = e.offsetY * canvas.height / canvas.clientHeight;
+  // deltaY: pixels (mouse notch ~100, trackpads less), lines or pages.
+  const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1);
+  const notches = Math.max(-3, Math.min(3, -px / 100));
+  const dpr = window.devicePixelRatio || 1;
+  // Canvas px per preview px at the limit: 8 CSS px per analysed-image px.
+  const maxScale = MAX_CSS_PX_PER_IMAGE_PX * dpr * view.previewScale;
+  view.zoom = zoomAt(view.fit, Math.pow(ZOOM_STEP, notches), cx, cy,
+                     view.image.naturalWidth, view.image.naturalHeight,
+                     canvas.width, canvas.height, maxScale);
+  draw();
 }
 
 function onCanvasClick(e) {
@@ -264,6 +322,7 @@ function wireEvents() {
   });
   $("view").tabIndex = 0;
   $("view").addEventListener("click", onCanvasClick);
+  $("view").addEventListener("wheel", onCanvasWheel, { passive: false });
   for (const id of ["width", "height", "range"]) {
     const el = $(id);
     el.addEventListener("change", () => commitTarget(true));

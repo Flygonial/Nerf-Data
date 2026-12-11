@@ -16,7 +16,9 @@ from shotplot.gui.session import GuiSession, parse_length
 
 READ_ERROR = "Couldn't read this image. Export it as JPEG or PNG and try again."
 MAX_INPUT_PX = 4096    # longest side of the analysed image
-MAX_PREVIEW_PX = 1600  # longest side of previews sent to the page
+MAX_PREVIEW_PX = 1600  # longest side of step previews sent to the page
+# The photo itself (while placing corners) goes at full analysed size, so the
+# page can zoom in on real detail; it is sent once per upload.
 JPEG_QUALITY = 90
 
 
@@ -51,7 +53,8 @@ class WebBridge:
         preview_url = None
         current = s.preview
         if current is not None and current is not self._sent_preview:
-            small = _fit(current, MAX_PREVIEW_PX)
+            limit = MAX_INPUT_PX if s.step_index < 0 else MAX_PREVIEW_PX
+            small = _fit(current, limit)
             ok, buf = cv.imencode(".jpg", small, [cv.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
             if ok:
                 preview_url = "data:image/jpeg;base64," + _b64(buf.tobytes())
