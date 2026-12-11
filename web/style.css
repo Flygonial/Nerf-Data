@@ -103,6 +103,7 @@ button.accent:disabled { background: #cbd5e1; border-color: #cbd5e1; color: #fff
 .slider-head { display: flex; justify-content: space-between; }
 .slider input { width: 100%; margin: 2px 0 6px; }
 .slider-group { margin-bottom: 4px; }
+#color-preset { width: 100%; margin-bottom: 6px; }
 
 #console {
   flex: 1;

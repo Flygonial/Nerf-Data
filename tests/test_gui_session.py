@@ -5,6 +5,7 @@ from pathlib import Path
 
 import cv2 as cv
 
+from shotplot.gui.controls import CUSTOM, preset_values
 from shotplot.gui.session import GuiSession, parse_length
 from shotplot.gui.steps import INSTR_CORNERS, INSTR_NO_IMAGE
 from shotplot.presets import PresetStore
@@ -122,6 +123,28 @@ class TestSession(SessionCase):
         self.assertEqual(len(self.logs), n)
         self.advance(2)
         self.assertEqual(self.s.pipeline.stage("blobs").params.value("min_area_px"), 50)
+
+    def test_color_preset_finds_red_dots(self):
+        image, _ = make_scene(dots_mm=DOTS, dot_bgr=(0, 0, 255))
+        cv.imencode(".png", image)[1].tofile(str(self.path))
+        self.ready()
+        self.advance(3)
+        infos = [t for t, lvl in self.logs if lvl == "info"]
+        self.assertEqual(infos[-1], "Blobs: 0 found")  # blue default misses red dots
+        n = len(self.logs)
+        self.assertIsNotNone(self.s.set_sliders(preset_values("red")))
+        reruns = [t for t, lvl in self.logs[n:] if t.startswith("Blobs:")]
+        self.assertEqual(len(reruns), 1)  # one re-run, not one per slider
+        self.assertTrue(reruns[0].startswith("Blobs: 4 found"), reruns[0])
+        self.assertEqual(self.s.color_preset(), "red")
+
+    def test_color_preset_before_running(self):
+        self.assertEqual(self.s.color_preset(), "blue")
+        self.assertIsNone(self.s.set_sliders(preset_values("green")))
+        self.assertEqual(self.s.slider_value("hue_min"), 40)
+        self.assertEqual(self.s.color_preset(), "green")
+        self.s.set_slider("sat_min", 81)
+        self.assertEqual(self.s.color_preset(), CUSTOM)
 
     def test_slider_persists_across_image_load(self):
         self.s.set_slider("hue_min", 90)

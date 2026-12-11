@@ -6,7 +6,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 from shotplot.gui import theme
-from shotplot.gui.controls import SLIDERS
+from shotplot.gui.controls import COLOR_PRESETS, CUSTOM, SLIDERS, preset_values
 from shotplot.gui.image_view import ImageView
 from shotplot.gui.session import GuiSession, parse_length
 
@@ -14,6 +14,7 @@ _IMAGE_TYPES = [("Images", "*.jpg *.jpeg *.png *.bmp *.tif *.tiff"), ("All files
 _TEXT_WIDGETS = (tk.Entry, ttk.Entry, ttk.Combobox)
 _SIDEBAR_WIDTH = 320
 _SLIDER_DELAY_MS = 150
+_PRESET_LABELS = {p.key: p.label for p in COLOR_PRESETS} | {CUSTOM: "Custom"}
 
 
 class ShotPlotApp(tk.Tk):
@@ -26,6 +27,7 @@ class ShotPlotApp(tk.Tk):
         self.session = GuiSession(log=self._log)
         self._committed_target = None
         self._slider_jobs: dict[str, str] = {}
+        self._slider_widgets: dict[str, tuple] = {}  # key -> (DoubleVar, value label)
         self._build()
         self.bind("<space>", self._on_undo_key)
         self.bind("<Control-z>", self._on_undo_key)
@@ -65,6 +67,8 @@ class ShotPlotApp(tk.Tk):
                 groups.append(spec.group)
         for group in groups:
             self._section(side, group)
+            if group == "Dot colour":
+                self._build_color_presets(side)
             for spec in SLIDERS:
                 if spec.group == group:
                     self._build_slider(side, spec)
@@ -110,6 +114,37 @@ class ShotPlotApp(tk.Tk):
         for box in (self.unit_box, self.range_unit_box):
             box.bind("<<ComboboxSelected>>", lambda e: self._commit_target(quiet=True))
 
+    def _build_color_presets(self, parent) -> None:
+        self.color_box = ttk.Combobox(parent, values=tuple(_PRESET_LABELS.values()),
+                                      state="readonly", takefocus=False)
+        self.color_box.set(_PRESET_LABELS[self.session.color_preset()])
+        self.color_box.pack(fill="x", pady=(0, 6))
+        self.color_box.bind("<<ComboboxSelected>>", self._on_color_preset)
+
+    def _on_color_preset(self, _event=None) -> None:
+        key = next(k for k, label in _PRESET_LABELS.items() if label == self.color_box.get())
+        if key == CUSTOM:  # nothing to apply: Custom just means "as the sliders are"
+            self.color_box.set(_PRESET_LABELS[self.session.color_preset()])
+            return
+        values = preset_values(key)
+        for k in values:  # a pending drag must not overwrite the preset
+            job = self._slider_jobs.pop(k, None)
+            if job is not None:
+                self.after_cancel(job)
+        preview = self.session.set_sliders(values)
+        self._sync_sliders()
+        if preview is not None:
+            self.refresh()
+
+    def _sync_sliders(self) -> None:
+        """Move slider widgets and the preset box to the session's values."""
+        for spec in SLIDERS:
+            var, label = self._slider_widgets[spec.key]
+            value = self.session.slider_value(spec.key)
+            var.set(value)
+            label.configure(text=self._fmt(spec, value))
+        self.color_box.set(_PRESET_LABELS[self.session.color_preset()])
+
     def _build_slider(self, parent, spec) -> None:
         head = ttk.Frame(parent)
         head.pack(fill="x")
@@ -118,6 +153,7 @@ class ShotPlotApp(tk.Tk):
         value_label.pack(side="right")
         var = tk.DoubleVar(value=self.session.slider_value(spec.key))
         value_label.configure(text=self._fmt(spec, var.get()))
+        self._slider_widgets[spec.key] = (var, value_label)
         ttk.Scale(parent, from_=spec.minimum, to=spec.maximum, variable=var,
                   command=lambda raw, s=spec, lbl=value_label:
                   self._on_slider(s, float(raw), lbl)).pack(fill="x", pady=(0, 4))
@@ -217,7 +253,9 @@ class ShotPlotApp(tk.Tk):
 
     def _apply_slider(self, key: str, value: float) -> None:
         self._slider_jobs.pop(key, None)
-        if self.session.set_slider(key, value) is not None:
+        preview = self.session.set_slider(key, value)
+        self.color_box.set(_PRESET_LABELS[self.session.color_preset()])
+        if preview is not None:
             self.refresh()
 
     def _choose_image(self) -> None:

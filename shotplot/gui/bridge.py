@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
-from shotplot.gui.controls import SLIDERS
+from shotplot.gui.controls import COLOR_PRESETS, CUSTOM, SLIDERS, preset_values
 from shotplot.gui.session import GuiSession, parse_length
 
 READ_ERROR = "Couldn't read this image. Export it as JPEG or PNG and try again."
@@ -71,6 +71,8 @@ class WebBridge:
             "preview_size": self._preview_size,
             "preview_scale": k,
             "logs": logs,
+            "color_preset": s.color_preset(),
+            "sliders": {spec.key: s.slider_value(spec.key) for spec in SLIDERS},
         }, ensure_ascii=False)
 
     def sliders(self) -> str:
@@ -78,6 +80,10 @@ class WebBridge:
                             "min": s.minimum, "max": s.maximum, "step": s.step,
                             "value": self.session.slider_value(s.key)} for s in SLIDERS],
                           ensure_ascii=False)
+
+    def color_presets(self) -> str:
+        items = [{"key": p.key, "label": p.label} for p in COLOR_PRESETS]
+        return json.dumps(items + [{"key": CUSTOM, "label": "Custom"}], ensure_ascii=False)
 
     # --- inputs -----------------------------------------------------------
     def load_image(self, name: str, data: bytes) -> str:
@@ -125,6 +131,17 @@ class WebBridge:
 
     def set_slider(self, key: str, value: float) -> str:
         self.session.set_slider(key, float(value))
+        return self._state()
+
+    def set_color_preset(self, key: str) -> str:
+        """Set the four colour sliders at once; "custom" leaves them as they are."""
+        if key != CUSTOM:
+            try:
+                values = preset_values(key)
+            except KeyError:
+                self._logs.append([f"Unknown colour preset: {key}", "error"])
+                return self._state()
+            self.session.set_sliders(values)
         return self._state()
 
     def set_inches(self, on: bool) -> str:
