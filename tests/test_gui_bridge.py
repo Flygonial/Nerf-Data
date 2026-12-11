@@ -86,14 +86,27 @@ class TestBridge(BridgeCase):
         big = np.full((6000, 4000, 3), 200, np.uint8)
         st = self.call("load_image", "big.jpg", png_bytes(big))
         self.assertIn(("Resized from 4000×6000 to 2731×4096 px.", "info"), [tuple(l) for l in self.logs])
-        self.assertEqual(max(st["preview_size"]), 1600)
+        # While placing corners the page gets the photo at full analysed size, for zooming.
+        self.assertEqual(st["preview_size"], [2731, 4096])
+        self.assertEqual(st["preview_scale"], 1.0)
 
     def test_click_maps_preview_to_image(self):
         st = self.call("load_image", "wide.png", png_bytes(np.full((1600, 3200, 3), 200, np.uint8)))
-        self.assertEqual(st["preview_scale"], 2.0)
-        st = self.call("click", 100, 50)
-        self.assertEqual(self.b.session.corners[0], (200.0, 100.0))
-        self.assertEqual(st["corners"], [[100.0, 50.0]])
+        self.assertEqual(st["preview_size"], [3200, 1600])
+        st = self.call("click", 100.5, 50.25)
+        self.assertEqual(self.b.session.corners[0], (100.5, 50.25))
+        self.assertEqual(st["corners"], [[100.5, 50.25]])
+
+    def test_step_previews_stay_small(self):
+        big, corners = make_scene(dots_mm=DOTS, px_per_mm=10, canvas=(5000, 4000),
+                                  camera_corners=[(x * 5, y * 5) for x, y in self.corners])
+        st = self.call("load_image", "big.png", png_bytes(big))
+        k = 4096 / 5000  # the photo was resized to 4096 px wide
+        self.click_corners(st, [(x * k, y * k) for x, y in corners])
+        self.call("set_target", "400", "300", "mm", "", "ft", False)
+        st = self.call("run_next")  # straightened target: a step preview
+        self.assertLessEqual(max(st["preview_size"]), 1600)
+        self.assertGreater(st["preview_scale"], 1.0)
 
     def test_uploads_do_not_pile_up(self):
         self.call("load_image", "first.png", self.data)

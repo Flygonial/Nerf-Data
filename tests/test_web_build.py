@@ -83,6 +83,11 @@ class TestBuild(unittest.TestCase):
                 web_build.build(tmp)
             self.assertTrue((Path(tmp) / "photo.jpg").exists())
 
+    def test_page_is_named_flyplot(self):
+        html = (self.site / "index.html").read_text(encoding="utf-8")
+        self.assertIn("<title>flyplot</title>", html)
+        self.assertIn("<h1>flyplot</h1>", html)
+
     def test_rebuild_removes_stale_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = web_build.build(Path(tmp) / "site")  # an earlier build
